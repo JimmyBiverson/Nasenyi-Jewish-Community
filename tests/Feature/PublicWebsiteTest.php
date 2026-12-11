@@ -27,7 +27,7 @@ class PublicWebsiteTest extends TestCase
     {
         $this->seed(NasenyiContentSeeder::class);
 
-        $this->get('/')->assertOk()->assertSeeInOrder([
+        $home = $this->get('/')->assertOk()->assertSeeInOrder([
             'Nasenyi Jewish Community – Makor Chayim, Uganda',
             'A Future Built Together',
             'About Nasenyi',
@@ -40,19 +40,47 @@ class PublicWebsiteTest extends TestCase
             'The Legacy of Leadership',
             'Latest Community Updates',
         ]);
+        $home->assertSee('youtube.com/embed/2_PEQmt7pGM', false)
+            ->assertSee('autoplay=1', false)
+            ->assertSee('mute=1', false)
+            ->assertSee('Watch video')
+            ->assertSee('Years of Jewish Presence')
+            ->assertSee('3.5+');
+
         $this->get('/about-us/')->assertOk()
             ->assertSeeInOrder(['1919', 'Mishael Birogi', 'Jacob Mwosuko', 'Donation of Land for the Nasenyi Synagogue'])
             ->assertSee('/media/community/land-dji-0911.jpeg')
             ->assertSee('/media/community/land-kqm5505.jpeg')
-            ->assertSee('giving-heading')
+            ->assertSee('id="pinned-cta-support"', false)
             ->assertSee(route('donations.show'));
-        $this->get('/donation/')->assertOk()->assertDontSee('giving-heading');
+        $this->get('/donation/')->assertOk()->assertDontSee('id="pinned-cta-support"', false);
         $this->get('/updates/')->assertOk()->assertSeeInOrder(['Nasenyi Latest Updates', 'David and Itai teaching']);
         $this->get('/checkout-2/')->assertOk()->assertSee('Heritage');
         $this->get('/my-account/')->assertOk()->assertSee('The 8 Kilometers of Faith');
         $this->get('/site/about-us/')->assertMovedPermanently()->assertRedirect(url('about-us').'/');
         $this->get('/product/donation-to-nasenyi-jewish-community')->assertMovedPermanently()->assertRedirect(url('donation').'/');
         $this->get('/probiv-test-post/')->assertNotFound();
+    }
+
+    public function test_pinned_cta_sections_render_on_public_pages(): void
+    {
+        $this->seed(NasenyiContentSeeder::class);
+
+        $home = $this->get('/')->assertOk()
+            ->assertSee('id="pinned-cta-visit"', false)
+            ->assertSee('id="pinned-cta-support"', false)
+            ->assertSee('Come encounter Nasenyi')
+            ->assertSee('Support the Nasenyi Jewish Community');
+
+        $this->assertSame(1, substr_count($home->getContent(), 'id="pinned-cta-visit"'));
+        $this->assertSame(1, substr_count($home->getContent(), 'id="pinned-cta-support"'));
+
+        $this->get('/about-us/')->assertOk()
+            ->assertSee('id="pinned-cta-support"', false)
+            ->assertDontSee('id="pinned-cta-visit"', false);
+
+        $this->get('/donation/')->assertOk()
+            ->assertDontSee('id="pinned-cta-support"', false);
     }
 
     public function test_public_images_use_shared_blog_frames_and_keep_uploaded_banner_paths(): void
@@ -72,7 +100,8 @@ class PublicWebsiteTest extends TestCase
         $index = $this->get('/updates/')->assertOk()
             ->assertSee('--post-image-ratio: 16 / 9; --post-image-fit: contain')
             ->assertSee('class="page-hero"', false)
-            ->assertSee('/storage/content/shared.jpg')
+            ->assertSee('/media/headers/updates.webp')
+            ->assertDontSee('/storage/content/shared.jpg')
             ->assertDontSee('/storage/content/shared.webp')
             ->assertSee('--photo-position: 25% 65%')
             ->assertSee('/storage/content/post.jpg');
@@ -83,6 +112,39 @@ class PublicWebsiteTest extends TestCase
             ->assertSee('class="page-hero"', false)
             ->assertSee('/storage/content/article-banner.jpg')
             ->assertDontSee('/storage/content/article-banner-sm.jpg');
+    }
+
+    public function test_inner_page_heroes_use_page_specific_images(): void
+    {
+        SiteSetting::factory()->create(['key' => 'inner_header_image', 'value' => '/storage/content/shared.jpg']);
+
+        $pages = [
+            '/updates/' => '/media/headers/updates.webp',
+            '/donation-history/' => '/media/headers/gallery.webp',
+            '/contact-us/' => '/media/headers/contact.webp',
+            '/events/' => '/media/headers/events.webp',
+            '/search/' => '/media/headers/search.webp',
+            '/donation/' => '/media/headers/donation.webp',
+        ];
+
+        foreach ($pages as $url => $image) {
+            $this->get($url)->assertOk()
+                ->assertSee('class="page-hero"', false)
+                ->assertSee($image)
+                ->assertDontSee('/storage/content/shared.jpg');
+        }
+
+        ContentEntry::factory()->create([
+            'slug' => 'about-us',
+            'type' => 'page',
+            'header_image' => '/storage/content/custom-banner.jpg',
+        ]);
+
+        $this->get('/about-us/')->assertOk()
+            ->assertSee('class="page-hero"', false)
+            ->assertSee('/storage/content/custom-banner.jpg')
+            ->assertDontSee('/media/headers/about.webp')
+            ->assertDontSee('/storage/content/shared.jpg');
     }
 
     public function test_unpublished_content_is_excluded_from_public_routes_and_search(): void

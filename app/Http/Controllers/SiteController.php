@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Models\GalleryImage;
+use App\Support\BlogDisplay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,10 +15,12 @@ class SiteController extends Controller
 {
     public function home(): View
     {
+        $postsBlock = BlogDisplay::block('home');
+
         return view('site.home', [
+            'postsBlock' => $postsBlock,
             'entry' => ContentEntry::published()->where('type', 'page')->where('slug', '')->first(),
-            'latestPosts' => ContentEntry::published()->where('type', 'post')
-                ->orderByDesc('published_at')->orderByDesc('id')->limit(3)->get(),
+            'latestPosts' => BlogDisplay::posts($postsBlock)->limit($postsBlock['count'])->get(),
         ]);
     }
 
@@ -32,17 +35,21 @@ class SiteController extends Controller
     {
         $category = $this->queryText($request, 'category', 255);
         $tag = $this->queryText($request, 'tag', 100);
-        $posts = ContentEntry::published()->where('type', 'post')
-            ->when($category !== '', fn ($query) => $query->where('category', $category))
-            ->when($tag !== '', fn ($query) => $query->whereJsonContains('tags', $tag))
-            ->orderByDesc('published_at')->orderByDesc('id')->paginate(12)->withQueryString();
+        $postsBlock = BlogDisplay::block('updates');
+        $query = BlogDisplay::posts($postsBlock)
+            ->when($category !== '', fn ($query) => BlogDisplay::category($query, $category))
+            ->when($tag !== '', fn ($query) => $query->whereJsonContains('tags', $tag));
+        $posts = $postsBlock['pagination'] || ($postsBlock['load_more'] ?? false)
+            ? $query->paginate($postsBlock['count'])->withQueryString()
+            : $query->limit($postsBlock['count'])->get();
 
         return view('site.updates', [
             'entry' => $this->pageEntry('updates'),
             'posts' => $posts,
+            'postsBlock' => $postsBlock,
             'category' => $category,
-            'categories' => ContentEntry::published()->where('type', 'post')
-                ->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'),
+            'categories' => BlogDisplay::categories(ContentEntry::published()->where('type', 'post')
+                ->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category')),
             'filtered' => $category !== '' || $tag !== '',
         ]);
     }
@@ -77,12 +84,16 @@ class SiteController extends Controller
         if ($term !== '') {
             $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
             $matches = ContentEntry::published()
+                ->select(['id', 'slug', 'type', 'title', 'summary', 'image', 'image_position_x', 'image_position_y', 'category', 'published_at'])
                 ->where(function ($query) use ($pattern): void {
                     $query->whereRaw("title LIKE ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("summary LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("category LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("slug LIKE ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("body LIKE ? ESCAPE '!'", [$pattern]);
                 })
-                ->orderByDesc('published_at')->orderBy('title')->paginate(12)->withQueryString();
+                ->orderByRaw("CASE WHEN title LIKE ? ESCAPE '!' THEN 0 WHEN summary LIKE ? ESCAPE '!' THEN 1 ELSE 2 END", [$pattern, $pattern])
+                ->orderByDesc('published_at')->orderBy('title')->orderBy('id')->paginate(12)->withQueryString();
         }
 
         return view('site.search', compact('term', 'matches'));

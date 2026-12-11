@@ -1,7 +1,7 @@
 <x-site-layout
     :title="$entry?->seo_title ?: ($entry?->title ?: 'Nasenyi Abayudaya Community')"
     :description="$entry?->seo_description ?: $entry?->summary"
-    :image="$entry?->social_image ?: $entry?->image"
+    :image="(\App\Support\SiteBranding::settings()['social_image'] ?? null) ?: ($entry?->social_image ?: $entry?->image)"
     :canonical="route('site.home')"
 >
     @if($entry && count($entry->hero_slides ?? []))
@@ -21,6 +21,7 @@
                                 <source media="(max-width: 720px)" srcset="{{ $banner['narrow'] }}">
                             @endif
                             <img class="hero-photo" src="{{ $banner['source'] }}" alt="" decoding="async"
+                                loading="{{ $loop->first ? 'eager' : 'lazy' }}"
                                 fetchpriority="{{ $loop->first ? 'high' : 'low' }}">
                         </picture>
                         <div class="hero-overlay" aria-hidden="true"></div>
@@ -61,17 +62,23 @@
     @if($entry)
         <div class="home-story prose wrapper">{!! \App\Support\StoryLayout::render($entry) !!}</div>
     @endif
+    <x-pinned-cta
+        id="pinned-cta-visit"
+        eyebrow="From Mbale to the world"
+        title="Come encounter Nasenyi"
+        body="Walk the hills, share a meal, and hear the stories that carried a community across a century."
+        :href="route('site.contact')"
+        label="Plan a visit"
+        image="/media/headers/community.webp"
+        tone="amber"
+    />
     @if($latestPosts->isNotEmpty())
         <section class="wrapper latest-section" aria-labelledby="latest-heading">
             <div class="section-heading">
                 <h2 id="latest-heading">Latest Community Updates</h2>
                 <a class="text-link" href="{{ route('site.updates') }}/">View all updates <span aria-hidden="true">→</span></a>
             </div>
-            <div class="story-grid">
-                @foreach($latestPosts as $post)
-                    @include('site.partials.post-card')
-                @endforeach
-            </div>
+            @include('site.partials.posts', ['posts' => $latestPosts, 'block' => $postsBlock, 'instance' => 'homepage-posts'])
         </section>
     @endif
 </x-site-layout>

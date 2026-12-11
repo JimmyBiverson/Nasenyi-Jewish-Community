@@ -55,7 +55,7 @@
                     <label class="field">Currency
                         <select name="currency" required>
                             @foreach($currencies as $currency)
-                                <option value="{{ $currency }}" @selected(old('currency', $currencies[0]) === $currency)>{{ $currency }}</option>
+                                <option value="{{ $currency }}" @selected(old('currency', in_array('USD', $currencies, true) ? 'USD' : $currencies[0]) === $currency)>{{ $currency }}</option>
                             @endforeach
                         </select>
                     </label>

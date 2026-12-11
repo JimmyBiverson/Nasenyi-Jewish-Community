@@ -2,33 +2,59 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Models\ContactMessage;
+use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Models\Donation;
 use App\Models\GalleryImage;
+use App\Services\VisitorMetrics;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
-class DashboardController extends Controller
+class DashboardController
 {
     public function __invoke(Request $request): View
     {
+        $today = now(VisitorMetrics::ZONE);
+        $start = $today->copy()->subDays(29)->toDateString();
+        $end = $today->toDateString();
+        $staffAdmin = $request->user()->role === 'admin';
+        $posts = ContentEntry::where('type', 'post');
+        $events = CommunityEvent::where('is_published', true)->where('starts_at', '>=', now());
         $counts = [
-            'Pages' => ContentEntry::query()->where('type', 'page')->count(),
-            'Published posts' => ContentEntry::query()->where('type', 'post')->where('status', 'published')->count(),
-            'Drafts' => ContentEntry::query()->where('status', 'draft')->count(),
-            'Gallery images' => GalleryImage::query()->count(),
+            'Total visitors' => VisitorMetrics::sessions($start, $end)->distinct()->count('visitor_id'),
+            'Published posts' => (clone $posts)->published()->count(),
+            'Website pages' => ContentEntry::where('type', 'page')->published()->count(),
+            'Upcoming events' => (clone $events)->count(),
+            'Gallery images' => GalleryImage::count(),
         ];
-
-        if ($request->user()->role === 'admin') {
-            $counts['Unread messages'] = ContactMessage::query()->whereNull('read_at')->count();
-            $counts['Verified donations'] = Donation::query()->where('status', 'completed')->count();
+        $history = VisitorMetrics::sessions($start, $end)->select('day')->selectRaw('count(distinct visitor_id) as total')->groupBy('day')->pluck('total', 'day');
+        $labels = $values = $giftSeries = [];
+        $gifts = $staffAdmin ? Donation::where('status', 'completed')->where('paid_at', '>=', now()->subDays(30))->get(['currency', 'paid_at', 'amount_minor']) : collect();
+        for ($offset = 29; $offset >= 0; $offset--) {
+            $day = $today->copy()->subDays($offset);
+            $labels[] = $day->format('M j');
+            $values[] = (int) ($history[$day->toDateString()] ?? 0);
+        }
+        foreach ($gifts->groupBy('currency') as $currency => $records) {
+            $daily = $records->groupBy(fn (Donation $gift) => $gift->paid_at->copy()->setTimezone(VisitorMetrics::ZONE)->toDateString());
+            $giftSeries[$currency] = [];
+            for ($offset = 29; $offset >= 0; $offset--) {
+                $key = $today->copy()->subDays($offset)->toDateString();
+                $giftSeries[$currency][] = ($daily->get($key)?->sum('amount_minor') ?? 0) / 10 ** Donation::CURRENCY_DECIMALS[$currency];
+            }
+        }
+        if ($staffAdmin) {
+            $counts['Verified donations'] = $gifts->count();
         }
 
         return view('admin.dashboard', [
-            'counts' => $counts,
-            'recent' => ContentEntry::query()->latest('updated_at')->limit(8)->get(),
+            'counts' => $counts, 'recent' => $posts->latest('updated_at')->limit(5)->get(),
+            'events' => $events->orderBy('starts_at')->limit(4)->get(),
+            'media' => GalleryImage::latest('id')->limit(4)->get(),
+            'activity' => $staffAdmin ? DB::table('admin_activity_logs')->latest('id')->limit(6)->get() : collect(),
+            'alerts' => $staffAdmin ? DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->latest('id')->limit(5)->get() : collect(),
+            'labels' => $labels, 'values' => $values, 'giftSeries' => $giftSeries, 'staffAdmin' => $staffAdmin,
         ]);
     }
 }

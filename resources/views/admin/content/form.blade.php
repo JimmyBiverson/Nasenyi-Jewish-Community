@@ -7,7 +7,11 @@
         @if($entry->exists)
             <div class="actions">
                 <a class="button" href="{{ route('admin.content.media.edit', $entry) }}">Manage images</a>
-                @if($entry->status === 'published')
+                @if($entry->type === 'post')
+                    <a class="button ghost" href="{{ route('admin.content.preview', $entry) }}" target="_blank" rel="noopener">Preview saved post</a>
+                    <form action="{{ route('admin.content.duplicate', $entry) }}" method="post">@csrf<button class="ghost">Duplicate as draft</button></form>
+                @endif
+                @if($entry->status === 'published' && ! $entry->published_at?->isFuture())
                     <a class="button ghost" href="{{ url($entry->slug === '' ? '/' : '/'.$entry->slug.'/') }}">View published {{ $entry->type }}</a>
                 @endif
             </div>
@@ -70,6 +74,15 @@
                         <button class="ghost" type="button" data-format="italic">Italic</button>
                         <button class="ghost" type="button" data-format="formatBlock" data-value="h2">Heading</button>
                         <button class="ghost" type="button" data-format="insertUnorderedList">List</button>
+                        <button class="ghost" type="button" data-format="formatBlock" data-value="blockquote">Quote</button>
+                        @if($entry->type === 'post')
+                            <label>Content block <select id="editor-block">
+                                @foreach(['paragraph' => 'Paragraph','image'=>'Image','gallery'=>'Gallery','video'=>'Video','embed'=>'Approved YouTube embed','table'=>'Table','button'=>'Button link','columns'=>'Two columns','callout'=>'Reusable callout template'] as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select></label>
+                            <button class="ghost" type="button" id="insert-editor-block">Insert block</button>
+                        @endif
                         <button class="ghost" type="button" id="make-link">Link</button>
                         <button class="ghost" type="button" id="toggle-source" aria-controls="editor-source" aria-expanded="false">Edit HTML</button>
                     </div>
@@ -77,7 +90,7 @@
                 </div>
                 <div id="editor-source">
                     @php($oldBody = old('body', $entry->body ?? ''))
-                    <textarea id="body" class="textarea-html" name="body" rows="14">{{ \App\Support\ContentHtml::sanitize(is_string($oldBody) ? $oldBody : '') }}</textarea>
+                    <textarea id="body" class="textarea-html" name="body" rows="14">{{ $editorHtml ? \App\Support\ContentHtml::sanitize(is_string($oldBody) ? $oldBody : '') : (is_string($oldBody) ? $oldBody : '') }}</textarea>
                 </div>
             </div>
             <div class="field">
@@ -89,13 +102,43 @@
             </div>
             <div class="field">
                 <label for="image-upload">Upload a featured image</label>
-                <input id="image-upload" name="image_upload" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
-                <small>Up to {{ \Illuminate\Support\Number::fileSize(\App\Support\StoryMedia::uploadLimit() * 1024, precision: 1) }}. An upload replaces the image path above.</small>
+                <input id="image-upload" name="image_upload" type="file" accept="{{ \App\Support\ImageUpload::accept() }}">
+                <small>Up to {{ number_format(\App\Support\StoryMedia::uploadLimit()) }} KB. An upload replaces the image path above.</small>
             </div>
             @if($entry->type === 'post')
                 <div class="field">
+                    <label for="publication-time">Publication date and time (EAT)</label>
+                    <input id="publication-time" type="datetime-local" name="publication_time" value="{{ old('publication_time', $entry->published_at?->copy()->setTimezone('Africa/Kampala')->format('Y-m-d\\TH:i')) }}">
+                    <small>Choose Published and a future date to schedule this post.</small>
+                </div>
+                <div class="field">
+                    <label for="authors">Authors</label>
+                    <select id="authors" name="author_ids[]" multiple size="4">
+                        @foreach(\App\Models\User::whereIn('role', ['admin', 'editor'])->orderBy('name')->get(['id', 'name']) as $author)
+                            <option value="{{ $author->id }}" @selected(in_array($author->id, array_map('intval', old('author_ids', $entry->author_ids ?? ($entry->exists ? [] : [auth()->id()]))), true))>{{ $author->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <label><input type="checkbox" name="is_featured" value="1" @checked(old('is_featured', $entry->is_featured))> Featured post</label>
+                <label><input type="checkbox" name="is_sticky" value="1" @checked(old('is_sticky', $entry->is_sticky))> Sticky post</label>
+                <details class="full"><summary>Post visibility overrides</summary><div class="form-grid">
+                    @foreach(\App\Support\BlogDisplay::FIELDS as $field => $label)
+                        <label class="field">{{ $label }}<select name="display_options[{{ $field }}]">
+                            @foreach(['inherit','show','hide'] as $choice)
+                                <option value="{{ $choice }}" @selected(old('display_options.'.$field, $entry->display_options[$field] ?? 'inherit') === $choice)>{{ ucfirst($choice) }}</option>
+                            @endforeach
+                        </select></label>
+                    @endforeach
+                </div></details>
+                <div class="field">
                     <label for="category">Category</label>
-                    <input id="category" name="category" value="{{ old('category', $entry->category) }}">
+                    <input id="category" name="category" value="{{ old('category', $entry->category) }}" list="post-categories">
+                    <datalist id="post-categories">
+                        @foreach(\App\Models\ContentEntry::where('type','post')->whereNotNull('category')->distinct()->orderBy('category')->pluck('category') as $name)
+                            <option value="{{ $name }}"></option>
+                        @endforeach
+                    </datalist>
+                    <small>Use “Parent › Subcategory” to group posts under an existing category.</small>
                 </div>
                 <div class="field">
                     <label for="tags">Tags</label>
@@ -115,11 +158,18 @@
                 <label for="seo-description">Search description</label>
                 <textarea id="seo-description" name="seo_description" rows="3" maxlength="600">{{ old('seo_description', $entry->seo_description) }}</textarea>
             </div>
+            <div class="field full" aria-label="Search result preview">
+                <strong>Search result preview</strong>
+                <small id="seo-preview-address"></small>
+                <strong id="seo-preview-title"></strong>
+                <p id="seo-preview-description"></p>
+                <small id="seo-preview-length"></small>
+            </div>
         </div>
         <div class="actions">
             <button type="submit">{{ $entry->exists ? 'Save changes' : 'Create '.$entry->type }}</button>
             @if($entry->exists && $entry->slug !== '')
-                <button form="delete-content" class="danger" type="submit">Delete {{ $entry->type }}</button>
+                <button form="delete-content" class="danger" type="submit">Move {{ $entry->type }} to trash</button>
             @endif
         </div>
     </form>
@@ -128,6 +178,18 @@
             @csrf
             @method('DELETE')
         </form>
+    @endif
+    @if(($revisions ?? collect())->isNotEmpty())
+        <section class="panel">
+            <h2>Revision history</h2>
+            <ul>@foreach($revisions as $revision)
+                <li><form class="toolbar" action="{{ route('admin.content.revision', [$entry, $revision->id]) }}" method="post">
+                    @csrf @method('PATCH')
+                    <time>{{ \App\Http\Controllers\Admin\AnalyticsController::time($revision->created_at) }} EAT</time>
+                    <button class="ghost" type="submit">Restore this revision</button>
+                </form></li>
+            @endforeach</ul>
+        </section>
     @endif
 @endsection
 @push('scripts')
