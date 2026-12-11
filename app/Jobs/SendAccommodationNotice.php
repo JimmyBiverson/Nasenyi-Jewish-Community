@@ -41,7 +41,8 @@ class SendAccommodationNotice implements ShouldBeUnique, ShouldQueue
             return;
         }
         $settings = AccommodationBooking::settings();
-        if (! $settings['notice_email'] && $notice->event !== 'booking_link') {
+        $staff = str_ends_with($notice->event_key, ':staff');
+        if (($staff && blank($settings['notice_staff_email'])) || (! $staff && ! $settings['notice_email'] && $notice->event !== 'booking_link')) {
             DB::table('accommodation_notices')->where('id', $notice->id)->update(['delivery' => 'disabled']);
 
             return;
@@ -50,9 +51,16 @@ class SendAccommodationNotice implements ShouldBeUnique, ShouldQueue
         $label = Str::headline($notice->event);
         $custom = $settings['notice_templates'][$notice->event] ?? null;
         $subject = $custom ?: ($notice->event === 'booking_link' ? 'Access your Nasenyi reservation' : "Nasenyi Accommodation — {$label}");
-        $link = rtrim((string) config('app.url'), '/').AccommodationBooking::link($booking);
-        $body = "Reservation {$booking->reference}\nStatus: ".Str::headline($booking->status)."\n\nView your reservation: {$link}\n";
-        Mail::raw($body, fn (Message $message) => $message->to(AccommodationBooking::guest($booking)['email'])->subject($subject));
+        $link = $staff ? route('admin.accommodation.booking', $booking->id)
+            : rtrim((string) config('app.url'), '/').AccommodationBooking::link($booking);
+        $recipient = $staff ? $settings['notice_staff_email'] : AccommodationBooking::guest($booking)['email'];
+        if (blank($recipient)) {
+            DB::table('accommodation_notices')->where('id', $notice->id)->update(['delivery' => 'disabled']);
+
+            return;
+        }
+        $body = "Reservation {$booking->reference}\nStatus: ".Str::headline($booking->status)."\n\nView reservation: {$link}\n";
+        Mail::raw($body, fn (Message $message) => $message->to($recipient)->subject($subject));
         DB::table('accommodation_notices')->where('id', $notice->id)->update(['delivery' => 'sent', 'updated_at' => now()]);
     }
 

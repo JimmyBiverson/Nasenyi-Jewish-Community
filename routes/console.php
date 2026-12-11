@@ -41,6 +41,10 @@ Schedule::call(function (): void {
 Schedule::call(function (): void {
     $today = now(AccommodationBooking::ZONE)->addDay()->toDateString();
     $service = app(AccommodationBooking::class);
+    $service->anonymizeUnpaidGuests();
+    DB::table('accommodation_bookings')->where('check_in', $today)->where('status', 'confirmed')
+        ->whereColumn('paid_minor', '<', 'total_minor')->select('id')->lazyById(100)
+        ->each(fn ($row) => $service->notice($row->id, 'payment_due', $today));
     foreach (['check_in' => 'arrival_reminder', 'check_out' => 'departure_reminder'] as $field => $event) {
         DB::table('accommodation_bookings')->whereIn('status', ['confirmed', 'checked_in'])->where($field, $today)
             ->select('id')->lazyById(100)->each(fn ($row) => $service->notice($row->id, $event, $today));

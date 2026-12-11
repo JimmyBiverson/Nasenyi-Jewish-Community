@@ -43,6 +43,7 @@ class AccommodationBooking
             'policy' => '', 'privacy' => '', 'amenities' => [], 'contact_email' => '', 'contact_phone' => '',
             'sections' => ['rooms', 'amenities', 'services', 'packages', 'experiences', 'gallery', 'testimonials', 'faq'],
             'animations' => true, 'carousel_autoplay' => 0, 'notice_email' => true, 'notice_templates' => [],
+            'notice_staff_email' => '', 'unpaid_guest_retention_days' => 0,
         ];
     }
 
@@ -336,8 +337,6 @@ class AccommodationBooking
                     throw ValidationException::withMessages(['payment' => 'Pay on arrival is unavailable.']);
                 }
                 $expires = now()->addMinutes((int) self::settings()['hold_minutes']);
-                $vehicle = isset($extras['vehicle_preference'])
-                    ? $this->catalog('vehicle')->where('id', $extras['vehicle_preference'])->value('name') : null;
                 $id = DB::table('accommodation_bookings')->insertGetId([
                     'reference' => 'NAS-'.strtoupper(bin2hex(random_bytes(12))), 'request_key' => $requestKey,
                     'kind' => $stay['kind'], 'status' => $quote['total_minor'] === 0 ? 'confirmed' : ($offline ? 'pending' : 'awaiting_payment'),
@@ -360,16 +359,7 @@ class AccommodationBooking
                     DB::table('accommodation_nights')->insert($batch);
                 }
                 foreach ($quote['services'] as $line) {
-                    DB::table('accommodation_orders')->insert([
-                        'booking_id' => $id, 'item_id' => $line['id'], 'kind' => $line['kind'],
-                        'service_date' => $line['date'], 'quantity' => $line['quantity'],
-                        'slot_start' => $line['slot_start'] ?? null, 'slot_end' => $line['slot_end'] ?? null,
-                        'details' => $line['kind'] === 'transfer' ? Crypt::encryptString(json_encode([
-                            'direction' => $line['direction'], 'flight' => $extras['flight'] ?? null,
-                            'airline' => $extras['airline'] ?? null, 'luggage' => $extras['luggage'] ?? 0, 'preference' => $vehicle,
-                            'pickup' => $extras['pickup'] ?? null, 'destination' => $extras['destination'] ?? null,
-                        ], JSON_THROW_ON_ERROR)) : null,
-                    ]);
+                    $this->insertOrder($id, $line, $extras);
                 }
 
                 return DB::table('accommodation_bookings')->find($id);
@@ -387,6 +377,77 @@ class AccommodationBooking
         return $booking;
     }
 
+    public function additionalQuote(stdClass $booking, array $selection, bool $lock = false): array
+    {
+        if ($booking->kind !== 'room' || ! in_array($booking->status, ['confirmed', 'checked_in'], true)
+            || $selection['service_date'] < $booking->check_in || $selection['service_date'] > $booking->check_out) {
+            throw ValidationException::withMessages(['service_date' => 'Choose a date within an active, confirmed stay.']);
+        }
+        $item = DB::table('accommodation_catalog')->where('id', $selection['item_id'])
+            ->where('published', true)->whereIn('kind', ['meal', 'transfer'])->first();
+        if (! $item) {
+            throw ValidationException::withMessages(['item_id' => 'Choose a published transfer or meal option.']);
+        }
+
+        return $this->quote([
+            'kind' => $item->kind, 'currency' => $booking->currency, 'adults' => $booking->adults, 'children' => $booking->children,
+            'service_date' => $selection['service_date'],
+        ], $selection + [$item->kind.'_id' => $item->id], $lock);
+    }
+
+    public function addService(int $id, array $selection, int $reviewTotal): void
+    {
+        $order = DB::transaction(function () use ($id, $selection, $reviewTotal): int {
+            $booking = DB::table('accommodation_bookings')->where('id', $id)->lockForUpdate()->firstOrFail();
+            if (DB::table('accommodation_payments')->where('booking_id', $id)
+                ->whereIn('status', ['submitting', 'pending', 'submission_review'])->exists()) {
+                throw ValidationException::withMessages(['service' => 'Complete or reconcile the current payment before adding services.']);
+            }
+            $addition = $this->additionalQuote($booking, $selection, lock: true);
+            if ($addition['total_minor'] !== $reviewTotal) {
+                throw ValidationException::withMessages(['service' => 'The service price changed. Review the new quote before submitting.']);
+            }
+            $line = $addition['services'][0];
+            $duplicate = DB::table('accommodation_orders')->where('booking_id', $id)->where('item_id', $line['id'])
+                ->where('status', '!=', 'cancelled')->where('service_date', $line['date'])
+                ->when(isset($line['slot_start']), fn ($query) => $query->where('slot_start', $line['slot_start']))->exists();
+            if ($duplicate) {
+                throw ValidationException::withMessages(['service' => 'This service is already on your reservation for the same date and time.']);
+            }
+            $order = $this->insertOrder($id, $line, $selection);
+            $quote = self::decode($booking->quote);
+            $quote['services'][] = $line;
+            foreach (['service_minor', 'tax_minor', 'total_minor'] as $field) {
+                $quote[$field] += $addition[$field];
+            }
+            $status = $booking->paid_minor >= $quote['total_minor'] ? 'paid' : ($booking->paid_minor > 0 ? 'partial' : 'unpaid');
+            DB::table('accommodation_bookings')->where('id', $id)->update([
+                'quote' => json_encode($quote, JSON_THROW_ON_ERROR), 'total_minor' => $quote['total_minor'], 'payment_status' => $status, 'updated_at' => now(),
+            ]);
+
+            return $order;
+        }, 3);
+        $this->notice($id, 'service_added', (string) $order);
+    }
+
+    private function insertOrder(int $booking, array $line, array $extras): int
+    {
+        $details = null;
+        if ($line['kind'] === 'transfer') {
+            $vehicle = isset($extras['vehicle_preference'])
+                ? $this->catalog('vehicle')->where('id', $extras['vehicle_preference'])->value('name') : null;
+            $details = Crypt::encryptString(json_encode([
+                'direction' => $line['direction'], 'flight' => $extras['flight'] ?? null, 'airline' => $extras['airline'] ?? null,
+                'luggage' => $extras['luggage'] ?? 0, 'preference' => $vehicle, 'pickup' => $extras['pickup'] ?? null, 'destination' => $extras['destination'] ?? null,
+            ], JSON_THROW_ON_ERROR));
+        }
+
+        return DB::table('accommodation_orders')->insertGetId([
+            'booking_id' => $booking, 'item_id' => $line['id'], 'kind' => $line['kind'], 'service_date' => $line['date'], 'quantity' => $line['quantity'],
+            'slot_start' => $line['slot_start'] ?? null, 'slot_end' => $line['slot_end'] ?? null, 'details' => $details,
+        ]);
+    }
+
     public static function guest(stdClass $booking): array
     {
         return self::decode(Crypt::decryptString($booking->guest));
@@ -399,16 +460,53 @@ class AccommodationBooking
 
     public function notice(int $booking, string $event, string $suffix = ''): void
     {
-        try {
-            $key = $booking.':'.$event.':'.$suffix;
-            if (DB::table('accommodation_notices')->insertOrIgnore([
-                'booking_id' => $booking, 'event' => $event, 'event_key' => $key,
-                'created_at' => now(), 'updated_at' => now(),
-            ])) {
-                SendAccommodationNotice::dispatch($key);
+        $key = $booking.':'.$event.':'.$suffix;
+        $keys = [$key];
+        if (self::settings()['notice_staff_email'] && in_array($event, [
+            'reservation_requested', 'confirmed', 'payment_verified', 'payment_failed', 'payment_reversed', 'refund_recorded',
+            'change_requested', 'cancelled', 'service_added', 'transfer_reminder', 'meal_reminder',
+        ], true)) {
+            $keys[] = $key.':staff';
+        }
+        foreach ($keys as $eventKey) {
+            try {
+                if (DB::table('accommodation_notices')->insertOrIgnore([
+                    'booking_id' => $booking, 'event' => $event, 'event_key' => $eventKey,
+                    'created_at' => now(), 'updated_at' => now(),
+                ])) {
+                    SendAccommodationNotice::dispatch($eventKey);
+                }
+            } catch (Throwable $exception) {
+                report($exception);
             }
-        } catch (Throwable $exception) {
-            report($exception);
+        }
+    }
+
+    public function anonymizeUnpaidGuests(): void
+    {
+        $retention = (int) self::settings()['unpaid_guest_retention_days'];
+        if ($retention < 1) {
+            return;
+        }
+        $cutoff = now()->subDays($retention);
+        $eligible = fn () => DB::table('accommodation_bookings as booking')
+            ->whereIn('booking.status', ['expired', 'cancelled'])->where('booking.paid_minor', 0)
+            ->where('booking.updated_at', '<', $cutoff)->where('booking.guest_email_key', 'not like', 'redacted:%')
+            ->whereNotExists(fn (Builder $query) => $query->from('accommodation_payments')->selectRaw('1')
+                ->whereColumn('accommodation_payments.booking_id', 'booking.id'));
+        foreach ($eligible()->orderBy('booking.id')->limit(100)->pluck('booking.id') as $id) {
+            DB::transaction(function () use ($eligible, $id): void {
+                if (! $eligible()->where('booking.id', $id)->lockForUpdate()->first()) {
+                    return;
+                }
+                DB::table('accommodation_bookings')->where('id', $id)->update([
+                    'guest_email_key' => 'redacted:'.bin2hex(random_bytes(27)),
+                    'guest' => Crypt::encryptString(json_encode(['name' => 'Guest data removed', 'email' => ''], JSON_THROW_ON_ERROR)),
+                ]);
+                DB::table('accommodation_orders')->where('booking_id', $id)->update(['details' => null]);
+                DB::table('accommodation_requests')->where('booking_id', $id)->update(['details' => Crypt::encryptString('Guest data removed.')]);
+                DB::table('accommodation_notices')->where('booking_id', $id)->where('delivery', 'pending')->update(['delivery' => 'disabled']);
+            }, 3);
         }
     }
 }

@@ -22,6 +22,10 @@
                 @endforeach
             </div>
         </fieldset>
+        <fieldset><legend>Guest data and staff email</legend><div class="form-grid">
+            @include('admin.accommodation.input',['name'=>'notice_staff_email','label'=>'Staff notification recipient','type'=>'email','value'=>$settings['notice_staff_email']])
+            @include('admin.accommodation.input',['name'=>'unpaid_guest_retention_days','label'=>'Unpaid expired or cancelled bookings retention in days','type'=>'number','min'=>0,'max'=>3650,'value'=>$settings['unpaid_guest_retention_days'],'hint'=>'0 disables automatic removal of guest details. Payment records are excluded.'])
+        </div></fieldset>
         <fieldset><legend>Optional email subjects</legend><div class="form-grid">
             @foreach(['reservation_requested','confirmed','payment_verified','payment_failed','reservation_rescheduled','cancelled','refund_recorded'] as $event)
                 <label class="ac-admin-field">{{ \Illuminate\Support\Str::headline($event) }}<input name="notice_templates[{{ $event }}]" maxlength="140" value="{{ old('notice_templates.'.$event,$settings['notice_templates'][$event]??'') }}"></label>

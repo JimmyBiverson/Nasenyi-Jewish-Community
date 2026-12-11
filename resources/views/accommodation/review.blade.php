@@ -1,5 +1,5 @@
 @php($quote = $draft['review'])
-<x-accommodation.layout title="Review &amp; Payment" intro="Review your booking details before reserving." :private="true">
+<x-accommodation.layout title="Review & Payment" intro="Review your booking details before reserving." :private="true">
     <div class="ac-wrap ac-section">
         @include('accommodation.progress',['step'=>4])
         @include('accommodation.errors')
@@ -10,7 +10,10 @@
                     @if($quote['room_name'])<p>{{ $draft['stay']['check_in'] }} to {{ $draft['stay']['check_out'] }} · {{ $quote['rooms'] }} room(s)</p>@endif
                     <p>{{ $draft['stay']['adults'] }} adults, {{ $draft['stay']['children']??0 }} children</p><a href="{{ route('accommodation.booking',['step'=>2]) }}">Edit guest details</a></section>
                 <section class="ac-panel"><h2>Payment method</h2>
-                    @if($online && $quote['total_minor']>0)<label class="ac-choice"><input type="radio" name="payment" value="online" required> Continue to Pesapal for payment</label>@endif
+                    @if($online && $quote['total_minor']>0)
+                        <label class="ac-choice"><input type="radio" name="payment" value="online_full" required> Pay the full amount through Pesapal</label>
+                        @if($quote['deposit_minor']<$quote['total_minor'])<label class="ac-choice"><input type="radio" name="payment" value="online" required> Pay the deposit through Pesapal</label>@endif
+                    @endif
                     @if($settings['pay_on_arrival'] && $quote['total_minor']>0)<label class="ac-choice"><input type="radio" name="payment" value="arrival" required> Request a reservation and pay on arrival</label>@endif
                     @if($quote['total_minor']===0)<label class="ac-choice"><input type="radio" name="payment" value="complimentary" required> Reserve complimentary services</label>@endif
                     @if(!$online && !$settings['pay_on_arrival'] && $quote['total_minor']>0)<p>Payment is currently unavailable. The accommodation team can help with your booking.</p><a href="{{ route('accommodation.page','contact') }}">Contact accommodation</a>@endif

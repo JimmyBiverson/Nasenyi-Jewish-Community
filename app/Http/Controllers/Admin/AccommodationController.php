@@ -564,6 +564,8 @@ class AccommodationController
             'currency' => ['required', 'in:UGX,USD'], 'hold_minutes' => ['required', 'integer', 'between:5,1440'],
             'tax_bps' => ['required', 'integer', 'between:0,10000'], 'deposit_bps' => ['required', 'integer', 'between:1,10000'],
             'notice_templates' => ['nullable', 'array', 'max:15'], 'notice_templates.*' => ['nullable', 'string', 'max:140'],
+            'notice_staff_email' => ['nullable', 'email', 'max:254'],
+            'unpaid_guest_retention_days' => ['nullable', 'integer', 'between:0,3650'],
         ] : []));
         if (filled($data['cta_image'] ?? null) && ! ContentHtml::safeUrl($data['cta_image'])) {
             throw ValidationException::withMessages(['cta_image' => 'Use an image URL or a public image path on this site.']);

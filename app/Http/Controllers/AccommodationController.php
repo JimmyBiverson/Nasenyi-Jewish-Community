@@ -213,7 +213,7 @@ class AccommodationController
 
     public function reserve(Request $request): RedirectResponse
     {
-        $selected = $request->validate(['terms' => ['accepted'], 'payment' => ['required', 'in:online,arrival,complimentary']]);
+        $selected = $request->validate(['terms' => ['accepted'], 'payment' => ['required', 'in:online,online_full,arrival,complimentary']]);
         $draft = $request->session()->get('accommodation.checkout', []);
         if (! isset($draft['stay'], $draft['guest'], $draft['extras'], $draft['review'])) {
             $last = $request->session()->get('accommodation.latest');
@@ -222,7 +222,8 @@ class AccommodationController
             return $booking ? redirect()->to(AccommodationBooking::link($booking)) : to_route('accommodation.booking');
         }
         $method = $selected['payment'];
-        if (($method === 'online' && ! $this->payments->available($draft['stay']['currency']))
+        $online = in_array($method, ['online', 'online_full'], true);
+        if (($online && ! $this->payments->available($draft['stay']['currency']))
             || ($method === 'complimentary' && $draft['review']['total_minor'] !== 0)) {
             throw ValidationException::withMessages(['payment' => 'The selected payment option is unavailable.']);
         }
@@ -230,9 +231,9 @@ class AccommodationController
         $booking = $this->bookings->reserve($draft['stay'], $draft['guest'] + ['terms_accepted_at' => now()->toIso8601String()], $draft['extras'], $draft['request_key'], $draft['review'], $method === 'arrival');
         $request->session()->forget('accommodation.checkout');
         $request->session()->put('accommodation.latest', $booking->reference);
-        if ($method === 'online') {
+        if ($online) {
             try {
-                return redirect()->away($this->payments->start($booking, 'deposit'));
+                return redirect()->away($this->payments->start($booking, $method === 'online_full' ? 'balance' : 'deposit'));
             } catch (ValidationException $exception) {
                 return redirect()->to(AccommodationBooking::link($booking))->withErrors($exception->errors());
             }
@@ -250,7 +251,41 @@ class AccommodationController
             'booking' => $booking, 'details' => AccommodationBooking::guest($booking),
             'quote' => AccommodationBooking::decode($booking->quote), 'online' => $this->payments->available($booking->currency),
             'settings' => AccommodationBooking::settings(),
+            'addOns' => collect(['meal', 'transfer'])->mapWithKeys(fn ($kind) => [$kind => $this->bookings->catalog($kind)->orderBy('name')->get(['id', 'name', 'data'])]),
         ]);
+    }
+
+    public function previewAddOn(Request $request): Response
+    {
+        $booking = $this->signedBooking($request);
+        $selection = $request->validate([
+            'item_id' => ['required', 'integer', 'min:1'], 'service_date' => ['required', 'date_format:Y-m-d'],
+            'transfer_time' => ['nullable', 'date_format:H:i'], 'direction' => ['nullable', 'in:pickup,drop_off'],
+            'luggage' => ['nullable', 'integer', 'between:0,60'], 'flight' => ['nullable', 'string', 'max:20'],
+        ]);
+        $quote = $this->bookings->additionalQuote($booking, $selection);
+        $key = (string) Str::uuid();
+        $request->session()->put('accommodation.additional', ['key' => $key, 'reference' => $booking->reference, 'selection' => $selection, 'total' => $quote['total_minor']]);
+
+        return $this->privateView('accommodation.add-on', ['booking' => $booking, 'key' => $key, 'quote' => $quote]);
+    }
+
+    public function addOn(Request $request): RedirectResponse
+    {
+        $booking = $this->signedBooking($request);
+        $data = $request->validate(['key' => ['required', 'uuid']]);
+        $preview = $request->session()->get('accommodation.additional');
+        if (! $preview || $preview['reference'] !== $booking->reference || $preview['key'] !== $data['key']) {
+            return redirect()->to(AccommodationBooking::link($booking))->withErrors(['service' => 'Review the new service before confirming it.']);
+        }
+        try {
+            $this->bookings->addService($booking->id, $preview['selection'], $preview['total']);
+        } catch (ValidationException $exception) {
+            return redirect()->to(AccommodationBooking::link($booking))->withErrors($exception->errors());
+        }
+        $request->session()->forget('accommodation.additional');
+
+        return redirect()->to(AccommodationBooking::link($booking))->with('status', 'Service added to your reservation.');
     }
 
     public function pay(Request $request): RedirectResponse

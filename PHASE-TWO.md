@@ -30,5 +30,6 @@ Use a separate SQLite file whose name includes `nasenyi-accommodation-preview` a
 ## Operational boundaries
 
 - Pending holds expire automatically. A verified payment received after expiration is flagged for reconciliation, and the expired reservation stays expired. Refund recording documents an external transaction that finance has already made.
-- Guest change and cancellation requests go to authorised staff. Travel and dietary notes are shown only in the staff screens that need them. Finance exports exclude guest details.
+- Guests can review bookable meal or transfer add-ons and add them to a confirmed stay. Date changes for bundled services and cancellation requests go to authorised staff. Travel and dietary notes are shown only in the staff screens that need them. Finance exports exclude guest details.
+- Staff can set a notification recipient and a retention period for guest details on expired or cancelled reservations without payment records. Automated removal is disabled by default.
 - Transfer times are allocation windows used for scheduling. Flight monitoring and certifications require verified integrations or operating information.

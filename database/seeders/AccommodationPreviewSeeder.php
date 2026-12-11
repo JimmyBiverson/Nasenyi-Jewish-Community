@@ -16,7 +16,7 @@ class AccommodationPreviewSeeder extends Seeder
         SiteSetting::updateOrCreate(['key' => 'accommodation'], ['value' => json_encode([
             'currency' => 'USD', 'pay_on_arrival' => true, 'notice_email' => false,
             'hero_intro' => 'Preview the room search, booking flow, airport transfer options and meals in this development database.',
-            'hero_images' => ['/media/headers/heritage.webp', '/media/headers/community.webp'],
+            'hero_images' => ['/media/community/hero-dji0916.webp', '/media/headers/community.webp'],
             'amenities' => ['Community visits', 'Stay planning', 'Meals by reservation'],
             'policy' => 'Demonstration reservations can be amended or cancelled in the staff dashboard.',
             'privacy' => 'This is an isolated development preview. Use sample contact details.',

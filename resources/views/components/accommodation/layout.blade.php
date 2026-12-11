@@ -1,10 +1,16 @@
 @props(['title', 'intro' => '', 'image' => null, 'slides' => [], 'private' => false, 'heroHome' => false, 'settings' => null])
 @php
     $settings ??= \App\Services\AccommodationBooking::settings();
-    $heroImages = array_values(array_filter($slides ?: [$image ?: '/media/headers/heritage.webp']));
+    $heroImages = array_values(array_filter($slides ?: [$image ?: '/media/community/hero-dji0916.webp']));
     $sections = ['airport-transfers' => 'Airport transfers', 'kosher-meals' => 'Kosher meals', 'packages' => 'Packages', 'gallery' => 'Gallery'];
 @endphp
 <x-site-layout :title="$title" :description="$intro ?: 'Accommodation, airport transfers and meals with the Nasenyi Jewish Community.'" :image="$heroImages[0]" :noindex="$private">
+    @if(!$private && $heroHome)
+        <script type="application/ld+json">{!! \Illuminate\Support\Js::encode([
+            '@context'=>'https://schema.org','@type'=>'LodgingBusiness','name'=>$settings['hero_title'],
+            'url'=>route('accommodation.home'),'description'=>$settings['hero_intro'],'image'=>url($heroImages[0]),
+        ] + array_filter(['email'=>$settings['contact_email'],'telephone'=>$settings['contact_phone']])) !!}</script>
+    @endif
     <div class="ac-site" @if($private) data-accommodation-private @endif @unless($private || !$settings['animations']) data-ac-motion @endunless>
         <div class="ac-nav">
             <div class="ac-wrap ac-nav-inner">

@@ -1,4 +1,4 @@
-<x-accommodation.layout title="Booking &amp; Checkout" intro="Plan and reserve your visit to Nasenyi." :private="true">
+<x-accommodation.layout title="Booking & Checkout" intro="Plan and reserve your visit to Nasenyi." :private="true">
     <div class="ac-wrap ac-section">
         @include('accommodation.progress')
         @include('accommodation.errors')

@@ -29,6 +29,25 @@
                 <section class="ac-panel"><h2>Rooms and services</h2>@include('accommodation.breakdown')
                     @foreach($quote['services'] as $service)<p>{{ $service['date'] }} · {{ $service['name'] }} @if(isset($service['direction'])) · {{ \Illuminate\Support\Str::headline($service['direction']) }} @endif</p>@endforeach
                 </section>
+                @if($confirmed && $active && $booking->kind==='room' && $addOns->flatten()->isNotEmpty())
+                    <section class="ac-panel"><h2>Add meals or a transfer</h2>
+                        <form method="post" action="{{ \App\Services\AccommodationBooking::link($booking,'accommodation.addon.quote') }}" class="ac-form-grid">@csrf
+                            <label>Service<select name="item_id" required>
+                                @foreach($addOns as $kind=>$items)
+                                    @if($items->isNotEmpty())<optgroup label="{{ $kind==='meal'?'Meals':'Airport transfers' }}">
+                                        @foreach($items as $item)<option value="{{ $item->id }}">{{ $item->name }}</option>@endforeach
+                                    </optgroup>@endif
+                                @endforeach
+                            </select></label>
+                            <label>Date<input type="date" name="service_date" min="{{ now('Africa/Kampala')->toDateString() }}" max="{{ $booking->check_out }}" required></label>
+                            <label>Transfer time (EAT)<input type="time" name="transfer_time"></label>
+                            <label>Direction for transfers<select name="direction"><option value="pickup">Pickup</option><option value="drop_off">Drop-off</option></select></label>
+                            <label>Flight number<input name="flight" maxlength="20"></label>
+                            <label>Luggage pieces<input name="luggage" type="number" min="0" max="60"></label>
+                            <div class="ac-wide"><button class="ac-button">Review additional service</button></div>
+                        </form>
+                    </section>
+                @endif
                 @if($active)
                     <section class="ac-panel"><h2>Request a change</h2>
                         <form method="post" action="{{ \App\Services\AccommodationBooking::link($booking,'accommodation.request') }}" class="ac-flow">@csrf

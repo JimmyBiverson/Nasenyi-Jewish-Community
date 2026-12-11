@@ -164,6 +164,68 @@ class AccommodationTest extends TestCase
         $this->get(route('admin.accommodation.export'))->assertOk()->assertDownload('nasenyi-accommodation-transactions.csv');
     }
 
+    public function test_guest_adds_meals_after_confirming_a_signed_quote(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings();
+        $service = app(AccommodationBooking::class);
+        $booking = $service->reserve($this->stay($this->room(), ['rooms' => 1]), $this->guest(), [], (string) Str::uuid(), []);
+        DB::table('accommodation_bookings')->where('id', $booking->id)->update(['status' => 'confirmed', 'expires_at' => null]);
+        $meal = $this->item('meal', ['capacity' => 7, 'prices' => ['USD' => 1200]]);
+        $selection = ['item_id' => $meal, 'service_date' => '2026-12-14'];
+        $this->post(route('accommodation.addon.quote', ['reference' => $booking->reference]), $selection)->assertForbidden();
+        $this->post(AccommodationBooking::link($booking, 'accommodation.addon.quote'), $selection)->assertOk()->assertSee('USD 24.00');
+        $key = session('accommodation.additional.key');
+        $this->post(AccommodationBooking::link($booking, 'accommodation.addon'), ['key' => $key, 'total' => 1])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'total_minor' => 10400]);
+        $this->assertDatabaseHas('accommodation_orders', ['booking_id' => $booking->id, 'item_id' => $meal, 'quantity' => 2]);
+        $this->post(AccommodationBooking::link($booking, 'accommodation.addon'), ['key' => $key])->assertSessionHasErrors('service');
+        $this->assertDatabaseCount('accommodation_orders', 1);
+    }
+
+    public function test_vehicle_and_driver_cannot_be_allocated_to_overlapping_transfers(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings();
+        $service = app(AccommodationBooking::class);
+        $data = ['kind' => 'transfer', 'currency' => 'USD', 'service_date' => '2026-12-15', 'service_time' => '12:00', 'adults' => 2];
+        $route = $this->item('transfer', ['prices' => ['USD' => 5000], 'capacity' => 4, 'luggage' => 4, 'concurrent' => 2, 'slot_minutes' => 90]);
+        $vehicle = $this->item('vehicle', ['capacity' => 4, 'luggage' => 4]);
+        $driver = $this->item('driver', []);
+        foreach (['first@example.test', 'second@example.test'] as $email) {
+            $service->reserve($data, ['email' => $email] + $this->guest(), ['transfer_id' => $route], (string) Str::uuid(), []);
+        }
+        $orders = DB::table('accommodation_orders')->orderBy('id')->pluck('id');
+        $staff = User::factory()->create();
+        DB::table('accommodation_staff')->insert(['user_id' => $staff->id, 'permission' => 'transport']);
+        $assignment = ['status' => 'driver_assigned', 'driver_id' => $driver, 'vehicle_id' => $vehicle];
+        $this->actingAs($staff)->patch(route('admin.accommodation.order', $orders[0]), $assignment)->assertSessionHasNoErrors();
+        $this->patch(route('admin.accommodation.order', $orders[1]), $assignment)->assertSessionHasErrors('vehicle_id');
+        $this->assertDatabaseHas('accommodation_orders', ['id' => $orders[0], 'driver_id' => $driver, 'vehicle_id' => $vehicle]);
+        $this->assertDatabaseHas('accommodation_orders', ['id' => $orders[1], 'driver_id' => null, 'vehicle_id' => null]);
+    }
+
+    public function test_retention_removes_guest_data_only_from_old_unpaid_reservations_without_transactions(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings(['unpaid_guest_retention_days' => 30]);
+        $service = app(AccommodationBooking::class);
+        $stay = $this->stay($this->room(2), ['rooms' => 1]);
+        $abandoned = $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+        $hasPaymentRecord = $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+        DB::table('accommodation_bookings')->whereIn('id', [$abandoned->id, $hasPaymentRecord->id])
+            ->update(['status' => 'cancelled', 'updated_at' => now()->subDays(31)]);
+        DB::table('accommodation_payments')->insert(['booking_id' => $hasPaymentRecord->id, 'reference' => 'retain-failed',
+            'method' => 'pesapal', 'status' => 'failed', 'currency' => 'USD', 'amount_minor' => 8000]);
+
+        $service->anonymizeUnpaidGuests();
+        $redacted = DB::table('accommodation_bookings')->find($abandoned->id);
+        $retained = DB::table('accommodation_bookings')->find($hasPaymentRecord->id);
+        self::assertSame('', AccommodationBooking::guest($redacted)['email']);
+        self::assertSame($this->guest()['email'], AccommodationBooking::guest($retained)['email']);
+        self::assertSame($redacted->reference, $abandoned->reference);
+    }
+
     private function settings(array $values = []): void
     {
         SiteSetting::factory()->create(['key' => 'accommodation', 'value' => json_encode($values + ['notice_email' => false])]);

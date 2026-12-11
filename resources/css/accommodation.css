@@ -109,3 +109,13 @@
 @media(max-width:700px){.ac-nav-inner{flex-wrap:wrap;gap:0;padding-top:.75rem}.ac-nav nav{flex-basis:100%;min-width:0}.ac-nav nav a{min-height:2.4rem}.ac-banner-large{min-height:24rem}.ac-hero-controls{bottom:.55rem}.ac-hero-controls button{min-width:2rem;min-height:2rem}.ac-split,.ac-service-pair{grid-template-columns:minmax(0,1fr)}.ac-sticky{position:static}.ac-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-listing .ac-aside{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}.ac-mobile-book{display:flex;position:sticky;inset:auto 0 0;z-index:4;justify-content:center;padding:.65rem;background:#0a2856e8}.ac-wrap{width:calc(100% - 26px)}.ac-progress li::before{top:.9rem}.ac-progress li span{width:1.78rem;height:1.78rem}}
 @media(max-width:490px){.ac-search,.ac-grid,.ac-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-search>button{grid-column:1/-1}.ac-grid,.ac-room-list:not(.ac-grid)>.ac-room-card{grid-template-columns:minmax(0,1fr)}.ac-room-list:not(.ac-grid)>.ac-room-card .ac-card-photo{height:auto;aspect-ratio:16/9}.ac-card-body .ac-actions .ac-button{flex:1}.ac-banner h1{font-size:clamp(2.05rem,9vw,3rem)}.ac-progress{gap:.15rem}.ac-progress li strong{font-size:.66rem}.ac-progress li span{font-size:.73rem}.ac-cta{padding-block:2rem}}
 @media(prefers-reduced-motion:reduce){.ac-site *, .ac-site *::before, .ac-site *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+.ac-site{padding-top:var(--header-h)}
+body:has(.ac-site) .site-header{background:#08254d;color:#fff}
+body:has(.ac-site) .site-header .site-brand :is(strong,small),
+body:has(.ac-site) .site-header .primary-nav>a:not(.button),
+body:has(.ac-site) .site-header .primary-nav summary,
+body:has(.ac-site) .site-header .menu-button{color:#fff}
+.ac-card-photo>.ac-photo-placeholder{min-height:100%;width:100%}
+.ac-feature .ac-carousel{width:100%;max-width:100%}
+@media(max-width:900px){body:has(.ac-site) .site-header .primary-nav{background:#08254d}}

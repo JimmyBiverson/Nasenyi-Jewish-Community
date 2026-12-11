@@ -21,4 +21,6 @@ Route::prefix('accommodation')->name('accommodation.')->controller(Accommodation
     Route::get('manage-booking', 'manage')->name('manage');
     Route::post('manage-booking', 'lookup')->middleware('throttle:5,1')->name('lookup');
     Route::post('manage-booking/request', 'requestChange')->middleware(['signed:relative', 'throttle:6,1'])->name('request');
+    Route::post('manage-booking/add-on/quote', 'previewAddOn')->middleware(['signed:relative', 'throttle:12,1'])->name('addon.quote');
+    Route::post('manage-booking/add-on', 'addOn')->middleware(['signed:relative', 'throttle:6,1'])->name('addon');
 });
