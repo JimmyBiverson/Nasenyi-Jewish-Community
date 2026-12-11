@@ -1,4 +1,6 @@
 @php($logo = \App\Support\SiteBranding::image('logo'))
+@php($websiteStaff = in_array(auth()->user()->role,['admin','editor'],true))
+@php($accommodationMenu = \App\Http\Controllers\Admin\AccommodationController::menu(auth()->user()))
 @php($favicon = $logo)
 @php($faviconType = \App\Support\ImageUpload::mime($favicon))
 <!doctype html>
@@ -19,11 +21,12 @@
 <a class="skip" href="#main-content">Skip to content</a>
 <div class="shell" data-admin-shell>
     <aside class="sidebar" id="admin-navigation">
-        <a class="brand" href="{{ route('admin.dashboard') }}">
+        <a class="brand" href="{{ route($websiteStaff?'admin.dashboard':'admin.accommodation.dashboard') }}">
             <img src="{{ $logo }}" alt="" width="36" height="36">
             <span>Nasenyi <small>Administration</small></span>
         </a>
         <nav aria-label="Administration">
+            @if($websiteStaff)
             <a href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>Overview</a>
             <details @if(request()->routeIs('admin.content.*', 'admin.blog-display')) open @endif><summary>Content management</summary>
             <a href="{{ route('admin.content.index', ['type' => 'page']) }}" @if(request()->routeIs('admin.content.*') && (request()->query('type', $entry->type ?? 'page') === 'page')) aria-current="page" @endif>Pages</a>
@@ -34,6 +37,15 @@
             @foreach(['gallery' => 'Gallery', 'events' => 'Events', 'causes' => 'Donation causes'] as $section => $label)
                 <a href="{{ route('admin.collections.index', $section) }}" @if(request()->route('collection') === $section) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
+            @endif
+            @if($accommodationMenu)
+                <details @if(request()->routeIs('admin.accommodation.*')) open @endif><summary>Accommodation</summary>
+                    <a href="{{ route('admin.accommodation.dashboard') }}" @if(request()->routeIs('admin.accommodation.dashboard')) aria-current="page" @endif>Accommodation overview</a>
+                    @foreach($accommodationMenu as $section => $label)
+                        <a href="{{ route('admin.accommodation.section', $section) }}" @if(request()->routeIs('admin.accommodation.section') && request()->route('section')===$section) aria-current="page" @endif>{{ $label }}</a>
+                    @endforeach
+                </details>
+            @endif
             @if(auth()->user()->role === 'admin')
                 <a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics*')) aria-current="page" @endif>Visitor analytics</a>
                 <a href="{{ route('admin.notifications') }}" @if(request()->routeIs('admin.notifications*')) aria-current="page" @endif>Notifications</a>
@@ -48,9 +60,15 @@
     <div class="main">
         <header class="topbar">
             <button class="ghost" type="button" data-sidebar-toggle aria-label="Toggle navigation" aria-controls="admin-navigation" aria-expanded="true">☰</button>
-            <form class="top-search" action="{{ route('admin.search') }}"><input name="q" type="search" placeholder="Search content and events" aria-label="Search administration" value="{{ request()->routeIs('admin.search') ? request()->query('q') : '' }}"><button class="ghost">Search</button></form>
+            @if(request()->routeIs('admin.accommodation.*') && isset($accommodationMenu['bookings']))
+                <form class="top-search" action="{{ route('admin.accommodation.section','bookings') }}"><input name="q" type="search" placeholder="Find a reservation by reference" aria-label="Find a reservation" value="{{ request()->query('q') }}"><button class="ghost">Search</button></form>
+            @elseif($websiteStaff)
+                <form class="top-search" action="{{ route('admin.search') }}"><input name="q" type="search" placeholder="Search content and events" aria-label="Search administration" value="{{ request()->routeIs('admin.search') ? request()->query('q') : '' }}"><button class="ghost">Search</button></form>
+            @endif
             <div class="topbar-right">
-                <details><summary>Dashboards</summary><div class="profile-menu"><a href="{{ route('admin.dashboard') }}">Website overview</a>@if(auth()->user()->role === 'admin')<a href="{{ route('admin.analytics') }}">Visitor analytics</a><small>Accommodation · Future phase</small>@endif</div></details>
+                <details><summary>Dashboards</summary><div class="profile-menu">@if($websiteStaff)<a href="{{ route('admin.dashboard') }}">Website overview</a>@endif
+                    @if(auth()->user()->role === 'admin')<a href="{{ route('admin.analytics') }}">Visitor analytics</a>@endif
+                    @if($accommodationMenu)<a href="{{ route('admin.accommodation.dashboard') }}">Accommodation</a>@endif</div></details>
                 @if(auth()->user()->role === 'admin')
                     <a href="{{ route('admin.notifications') }}" data-pulse-url="{{ route('admin.notifications.pulse', absolute: false) }}">Notifications <span class="pill" data-unread>0</span></a>
                 @endif

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'accommodation_notification_id' => env('PESAPAL_ACCOMMODATION_IPN_ID'),
     'enabled' => env('PESAPAL_ENABLED', false),
     'environment' => env('PESAPAL_ENVIRONMENT', 'sandbox'),
     'consumer_key' => env('PESAPAL_CONSUMER_KEY'),

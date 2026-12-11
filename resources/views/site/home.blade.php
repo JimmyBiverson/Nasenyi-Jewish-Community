@@ -67,7 +67,7 @@
         eyebrow="From Mbale to the world"
         title="Come encounter Nasenyi"
         body="Walk the hills, share a meal, and hear the stories that carried a community across a century."
-        :href="route('site.contact')"
+        :href="route('accommodation.home')"
         label="Plan a visit"
         image="/media/headers/community.webp"
         tone="amber"

@@ -1,4 +1,6 @@
 import './visitor-analytics';
+import './accommodation';
+import '../css/accommodation.css';
 import './posts';
 import Lenis from 'lenis';
 import { gsap } from 'gsap';
@@ -401,7 +403,7 @@ const destroySmoothScroll = () => {
 };
 
 const initializeSmoothScroll = () => {
-    if (scrollReady || motionPreference.matches) return;
+    if (scrollReady || motionPreference.matches || document.querySelector('[data-accommodation-private]')) return;
     gsap.registerPlugin(ScrollTrigger);
     scrollReady = true;
     document.documentElement.classList.add('has-anim');

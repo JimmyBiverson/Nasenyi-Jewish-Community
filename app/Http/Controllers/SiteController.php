@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Models\GalleryImage;
+use App\Services\AccommodationBooking;
 use App\Support\BlogDisplay;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Schema;
 
 class SiteController extends Controller
 {
@@ -136,6 +138,15 @@ class SiteController extends Controller
 
         $urls = $urls->concat($entries->map(fn (string $slug): string => url($slug).'/'))
             ->concat($eventUrls)->unique()->values();
+
+        $accommodation = collect([route('accommodation.home'), route('accommodation.rooms')])
+            ->concat(collect(['airport-transfers', 'kosher-meals', 'packages', 'gallery', 'policies', 'faqs', 'contact'])->map(fn ($page) => route('accommodation.page', $page)));
+        if (Schema::hasTable('accommodation_room_types')) {
+            $booking = app(AccommodationBooking::class);
+            $accommodation = $accommodation->concat($booking->rooms()->pluck('slug')->map(fn ($slug) => route('accommodation.room', $slug)))
+                ->concat($booking->catalog('package')->pluck('slug')->map(fn ($slug) => route('accommodation.package', $slug)));
+        }
+        $urls = $urls->concat($accommodation)->unique()->values();
 
         return response()->view('site.sitemap', compact('urls'), 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }

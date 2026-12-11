@@ -1,0 +1,203 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\SendAccommodationNotice;
+use App\Models\SiteSetting;
+use App\Models\User;
+use App\Services\AccommodationBooking;
+use App\Services\AccommodationPayments;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class AccommodationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_room_search_and_checkout_use_real_inventory_and_hide_guest_details_behind_a_signature(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        Queue::fake([SendAccommodationNotice::class]);
+        $this->settings(['pay_on_arrival' => true]);
+        $type = $this->room(2);
+        $stay = $this->stay($type);
+
+        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('Available for your dates');
+        $this->get(route('accommodation.room', 'garden-stay'))->assertOk()->assertSee('Check availability and book');
+        $this->post(route('accommodation.advance'), $stay + ['step' => 1])->assertRedirect();
+        $this->post(route('accommodation.advance'), $this->guest() + ['step' => 2])->assertRedirect();
+        $this->post(route('accommodation.advance'), ['step' => 3])->assertRedirect(route('accommodation.review'));
+        $this->get(route('accommodation.review'))->assertOk()->assertSee('USD 160.00')->assertDontSee('Card number');
+        $redirect = $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1', 'total_minor' => 1])->assertRedirect();
+        $booking = DB::table('accommodation_bookings')->first();
+        self::assertSame(16000, (int) $booking->total_minor);
+        self::assertNotSame($this->guest()['name'], $booking->guest);
+        $this->assertDatabaseCount('accommodation_nights', 4);
+        Queue::assertPushed(SendAccommodationNotice::class, fn ($job) => $job->eventKey === $booking->id.':reservation_requested:');
+
+        $this->get($redirect->headers->get('Location'))->assertOk()->assertSee('Your reservation is pending')->assertSee($this->guest()['name']);
+        $this->get(route('accommodation.confirmation', ['reference' => $booking->reference]))->assertForbidden();
+        $invoice = URL::temporarySignedRoute('accommodation.document', now()->addHour(), ['document' => 'invoice', 'reference' => $booking->reference], absolute: false);
+        $this->get($invoice)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertSee('%PDF-1.4', false);
+        $receipt = URL::temporarySignedRoute('accommodation.document', now()->addHour(), ['document' => 'receipt', 'reference' => $booking->reference], absolute: false);
+        $this->get($receipt)->assertNotFound();
+        $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1'])->assertRedirect();
+        $this->assertDatabaseCount('accommodation_bookings', 1);
+        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
+    }
+
+    public function test_overlapping_holds_are_refused_departure_is_not_occupied_and_expiry_releases_rooms(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings(['hold_minutes' => 10]);
+        $type = $this->room();
+        $service = app(AccommodationBooking::class);
+        $stay = $this->stay($type, ['rooms' => 1]);
+        $one = $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+        try {
+            $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+            self::fail('Overlapping reservation was accepted.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('check_in', $error->errors());
+        }
+        $adjacent = $service->reserve(array_replace($stay, ['check_in' => '2026-12-15', 'check_out' => '2026-12-16']), $this->guest(), [], (string) Str::uuid(), []);
+        $this->assertDatabaseHas('accommodation_nights', ['booking_id' => $adjacent->id, 'night' => '2026-12-15']);
+        $this->travel(11)->minutes();
+        $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $one->id, 'status' => 'expired']);
+        $this->assertDatabaseMissing('accommodation_nights', ['booking_id' => $one->id]);
+    }
+
+    public function test_server_verifies_pesapal_amount_and_records_deposit_only_once(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings(['online_payments' => true, 'deposit_bps' => 2500]);
+        config(['pesapal.environment' => 'sandbox', 'pesapal.consumer_key' => 'sandbox-key', 'pesapal.consumer_secret' => 'sandbox-secret',
+            'pesapal.accommodation_notification_id' => (string) Str::uuid(), 'pesapal.public_url' => 'https://staging.example.org', 'pesapal.currencies' => ['USD']]);
+        $booking = app(AccommodationBooking::class)->reserve($this->stay($this->room(), ['rooms' => 1]), $this->guest(), [], (string) Str::uuid(), []);
+        $tracking = (string) Str::uuid();
+        Http::preventStrayRequests();
+        $base = 'https://cybqa.pesapal.com/pesapalv3/api';
+        $confirmedAmount = 20.01;
+        Http::fake([
+            $base.'/Auth/RequestToken' => Http::response(['token' => 'sandbox-token', 'status' => 200]),
+            $base.'/Transactions/SubmitOrderRequest' => fn ($request) => Http::response([
+                'merchant_reference' => $request['id'], 'order_tracking_id' => $tracking, 'redirect_url' => 'https://cybqa.pesapal.com/checkout/example', 'status' => 200,
+            ]),
+            $base.'/Transactions/GetTransactionStatus*' => function () use (&$confirmedAmount) {
+                $payment = DB::table('accommodation_payments')->first();
+
+                return Http::response(['merchant_reference' => $payment->reference, 'currency' => 'USD', 'amount' => $confirmedAmount, 'status_code' => 1, 'status' => 200]);
+            },
+        ]);
+        $payments = app(AccommodationPayments::class);
+        self::assertSame('https://cybqa.pesapal.com/checkout/example', $payments->start($booking, 'deposit'));
+        $attempt = DB::table('accommodation_payments')->first();
+        self::assertSame(2000, (int) $attempt->amount_minor);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/SubmitOrderRequest')
+            && $request['id'] === $attempt->reference && str_ends_with($request['callback_url'], '/accommodation/booking/callback'));
+        self::assertNull($payments->verify($attempt->reference, $tracking));
+        $this->assertDatabaseHas('accommodation_bookings', ['status' => 'awaiting_payment', 'paid_minor' => 0]);
+        $confirmedAmount = 20;
+        $query = ['OrderMerchantReference' => $attempt->reference, 'OrderTrackingId' => $tracking];
+        $this->getJson(route('accommodation.ipn', $query))->assertOk();
+        $this->getJson(route('accommodation.ipn', $query))->assertOk();
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'paid_minor' => 2000, 'payment_status' => 'partial', 'status' => 'confirmed', 'expires_at' => null]);
+        $this->assertDatabaseCount('accommodation_payments', 1);
+        $this->assertDatabaseCount('donations', 0);
+        $this->get(route('accommodation.callback', $query))->assertRedirect(route('accommodation.manage'));
+    }
+
+    public function test_standalone_meals_enforce_capacity_and_transport_staff_cannot_open_guest_or_finance_records(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings();
+        $meal = $this->item('meal', ['capacity' => 3, 'prices' => ['USD' => 1000]]);
+        $service = app(AccommodationBooking::class);
+        $data = ['kind' => 'meal', 'currency' => 'USD', 'service_date' => '2026-12-15', 'adults' => 2, 'children' => 0];
+        $booking = $service->reserve($data, $this->guest(), ['meal_id' => $meal], (string) Str::uuid(), []);
+        try {
+            $service->reserve($data, $this->guest(), ['meal_id' => $meal], (string) Str::uuid(), []);
+            self::fail('Meal inventory exceeded the configured capacity.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('meal_id', $error->errors());
+        }
+        $transport = User::factory()->create();
+        DB::table('accommodation_staff')->insert(['user_id' => $transport->id, 'permission' => 'transport']);
+        $this->actingAs($transport)->get(route('admin.accommodation.section', 'transfers'))->assertOk();
+        $this->get(route('admin.accommodation.section', 'meal-orders'))->assertForbidden();
+        $this->get(route('admin.accommodation.section', 'finance'))->assertForbidden();
+        $this->get(route('admin.accommodation.booking', $booking->id))->assertForbidden();
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.accommodation.dashboard'))->assertOk()->assertSee('Room occupancy');
+        $this->get(route('admin.accommodation.section', 'meal-orders'))->assertOk()->assertSee('Available meal');
+        $this->get(route('admin.accommodation.section', 'settings'))->assertOk();
+    }
+
+    public function test_admin_blocks_inventory_and_records_payments_and_refunds_in_accommodation_only(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
+        $this->settings(['pay_on_arrival' => true]);
+        $type = $this->room();
+        $room = DB::table('accommodation_rooms')->value('id');
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $path = route('admin.accommodation.block', $room);
+        $dates = ['start' => '2026-12-13', 'end' => '2026-12-15', 'reason' => 'Maintenance'];
+        $stay = $this->stay($type, ['rooms' => 1]);
+        $this->post($path, $dates + ['action' => 'block'])->assertSessionHasNoErrors();
+        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
+        $this->post($path, $dates + ['action' => 'release'])->assertSessionHasNoErrors();
+        $booking = app(AccommodationBooking::class)->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
+        $this->get(route('admin.accommodation.booking', $booking->id))->assertOk();
+        $payment = route('admin.accommodation.payment', $booking->id);
+        $this->post($payment, ['reference' => 'CASH-101', 'amount' => '80', 'method' => 'cash'])->assertSessionHasNoErrors();
+        $this->post($payment, ['reference' => 'RETURN-101', 'amount' => '10.25', 'method' => 'refund'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'paid_minor' => 6975, 'status' => 'confirmed', 'payment_status' => 'partial']);
+        $this->assertDatabaseCount('donations', 0);
+        $this->get(route('admin.accommodation.export'))->assertOk()->assertDownload('nasenyi-accommodation-transactions.csv');
+    }
+
+    private function settings(array $values = []): void
+    {
+        SiteSetting::factory()->create(['key' => 'accommodation', 'value' => json_encode($values + ['notice_email' => false])]);
+    }
+
+    private function room(int $units = 1): int
+    {
+        $id = DB::table('accommodation_room_types')->insertGetId([
+            'slug' => 'garden-stay', 'name' => 'Garden stay', 'description' => 'A published test room.', 'capacity' => 2,
+            'prices' => json_encode(['USD' => 4000, 'UGX' => 150000]), 'published' => true, 'featured' => true,
+        ]);
+        foreach (range(1, $units) as $unit) {
+            DB::table('accommodation_rooms')->insert(['room_type_id' => $id, 'label' => 'G-'.$unit, 'status' => 'ready']);
+        }
+
+        return $id;
+    }
+
+    private function item(string $kind, array $options): int
+    {
+        return DB::table('accommodation_catalog')->insertGetId([
+            'kind' => $kind, 'slug' => 'available-'.$kind, 'name' => 'Available '.$kind, 'description' => 'A published test service.',
+            'data' => json_encode($options), 'published' => true,
+        ]);
+    }
+
+    private function stay(int $room, array $overrides = []): array
+    {
+        return $overrides + ['kind' => 'room', 'room_type_id' => $room, 'currency' => 'USD', 'rooms' => 2, 'adults' => 2, 'children' => 0,
+            'check_in' => '2026-12-13', 'check_out' => '2026-12-15'];
+    }
+
+    private function guest(): array
+    {
+        return ['name' => 'Test Guest', 'email' => 'test-guest@example.test', 'phone' => '+256700000001'];
+    }
+}

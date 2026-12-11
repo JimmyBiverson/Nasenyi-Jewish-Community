@@ -4,6 +4,14 @@
     <header class="page-head"><h1>{{ $mode === 'search' ? 'Search results' : ucfirst($mode) }}</h1>
         @if($mode === 'notifications')<form action="{{ route('admin.notifications.read') }}" method="post">@csrf<button>Mark all read</button></form>@endif
     </header>
+    @if(($accommodationNotices ?? collect())->isNotEmpty())
+        <section class="panel"><h2>Accommodation notifications</h2>
+            @foreach($accommodationNotices as $notice)
+                <div class="notification-row"><a href="{{ route('admin.accommodation.booking',$notice->booking_id) }}">{{ \Illuminate\Support\Str::headline($notice->event) }}</a>
+                    <p>Email {{ $notice->delivery }} · {{ \App\Http\Controllers\Admin\AnalyticsController::time($notice->created_at) }} EAT</p></div>
+            @endforeach
+        </section>
+    @endif
     <div class="panel">
     @if($mode === 'search')
         <form class="toolbar" action="{{ route('admin.search') }}"><label for="query">Search pages, posts and events</label><input id="query" name="q" value="{{ $term }}"><button>Search</button></form>

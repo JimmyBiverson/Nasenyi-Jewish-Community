@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\SendVisitorNotifications;
 use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
+use App\Services\AccommodationBooking;
 use App\Services\VisitorMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -74,6 +75,17 @@ class VisitorTrackingController
     {
         if (in_array($path, ['/', '/updates', '/events', '/gallery', '/search', '/contact-us', '/donation', '/donation-history'], true)) {
             return true;
+        }
+
+        if (in_array($path, ['/accommodation', '/accommodation/rooms', '/accommodation/airport-transfers', '/accommodation/kosher-meals',
+            '/accommodation/packages', '/accommodation/gallery', '/accommodation/policies', '/accommodation/faqs', '/accommodation/contact'], true)) {
+            return true;
+        }
+        if (preg_match('~^/accommodation/(rooms|packages)/([a-z0-9-]+)$~D', $path, $match)) {
+            $accommodation = app(AccommodationBooking::class);
+            $query = $match[1] === 'rooms' ? $accommodation->rooms() : $accommodation->catalog('package');
+
+            return $query->where('slug', $match[2])->exists();
         }
 
         if (str_starts_with($path, '/events/')) {

@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class StaffToolsController
@@ -26,6 +27,8 @@ class StaffToolsController
     {
         return view('admin.staff-tools', [
             'mode' => 'notifications',
+            'accommodationNotices' => Schema::hasTable('accommodation_notices')
+                ? DB::table('accommodation_notices')->latest('id')->limit(15)->get(['booking_id', 'event', 'delivery', 'created_at']) : collect(),
             'rows' => DB::table('visitor_notification_logs as n')->join('visitor_sessions as s', 's.id', '=', 'n.visitor_session_id')
                 ->latest('n.created_at')->orderByDesc('n.id')->paginate(25, ['n.*', 's.country', 's.device', 's.landing', 's.browser', 's.source', 's.exit']),
         ]);
@@ -34,6 +37,10 @@ class StaffToolsController
     public function markRead(): RedirectResponse
     {
         DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->update(['read_at' => now()]);
+
+        if (Schema::hasTable('accommodation_notices')) {
+            DB::table('accommodation_notices')->whereNull('read_at')->update(['read_at' => now()]);
+        }
 
         return back()->with('status', 'Notifications marked as read.');
     }
@@ -47,7 +54,8 @@ class StaffToolsController
                 'visits' => VisitorMetrics::sessions($today, $today)->count(),
                 'views' => VisitorMetrics::views($today, $today)->count(),
             ],
-            'unread' => DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->count(),
+            'unread' => DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->count()
+                + (Schema::hasTable('accommodation_notices') ? DB::table('accommodation_notices')->whereNull('read_at')->count() : 0),
             'active' => DB::table('visitor_sessions')->where('last_seen', '>=', now()->subMinutes(5))->distinct()->count('visitor_id'),
             'recent' => DB::table('visitor_notification_logs as n')->join('visitor_sessions as s', 's.id', '=', 'n.visitor_session_id')
                 ->whereIn('n.kind', ['dashboard', 'pageview'])->latest('n.created_at')->orderByDesc('n.id')->limit(5)

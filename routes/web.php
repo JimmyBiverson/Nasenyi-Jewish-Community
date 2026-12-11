@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Storage;
 
 require __DIR__.'/admin.php';
 require __DIR__.'/donations.php';
+require __DIR__.'/accommodation.php';
+require __DIR__.'/admin-accommodation.php';
 
 Route::get('/', [SiteController::class, 'home'])->name('site.home');
 Route::post('/visitor-analytics', VisitorTrackingController::class)

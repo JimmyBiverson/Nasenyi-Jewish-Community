@@ -745,6 +745,18 @@
                         </div>
                     </details>
                 @endif
+                <details class="nav-dropdown" data-nav-dropdown>
+                    <summary>Accommodation <span aria-hidden="true">▾</span></summary>
+                    <div class="nav-links">
+                        <a href="{{ route('accommodation.home') }}">Overview</a>
+                        <a href="{{ route('accommodation.rooms') }}">Rooms and suites</a>
+                        @foreach(['airport-transfers'=>'Airport transfers','kosher-meals'=>'Kosher meals','packages'=>'Packages','gallery'=>'Gallery','policies'=>'Booking policies'] as $url => $label)
+                            <a href="{{ route('accommodation.page', $url) }}">{{ $label }}</a>
+                        @endforeach
+                        <a href="{{ route('accommodation.manage') }}">Manage my booking</a>
+                        <a href="{{ route('accommodation.booking') }}">Book your stay</a>
+                    </div>
+                </details>
                 <a href="{{ route('site.updates') }}/" @if(request()->is('updates')) aria-current="page" @endif>Updates</a>
                 <a href="{{ route('site.gallery') }}/" @if(request()->is('donation-history')) aria-current="page" @endif>Gallery</a>
                 <a href="{{ route('site.contact') }}/" @if(request()->is('contact-us')) aria-current="page" @endif>Contact</a>
@@ -765,7 +777,7 @@
                 <template id="nas-community-source">{!! \App\Support\StoryLayout::render($communityHome) !!}</template>
             @endif
         @endif
-        @unless(request()->routeIs('donations.*'))
+        @unless(request()->routeIs('donations.*', 'accommodation.*'))
             <x-pinned-cta
                 id="pinned-cta-support"
                 eyebrow="Keep the story going"
@@ -808,6 +820,7 @@
             <div>
                 <h2>Get involved</h2>
                 <div class="footer-links">
+                    <a href="{{ route('accommodation.home') }}">Accommodation</a>
                     <a href="{{ route('site.updates') }}/">Community updates</a>
                     <a href="{{ route('site.events') }}/">Events</a>
                     <a href="{{ route('site.gallery') }}/">Gallery</a>

@@ -42,30 +42,53 @@ class PesapalClient
     /** @return array{trackingId: string, checkoutUrl: string} */
     public function start(Donation $donation): array
     {
-        $name = preg_split('/\s+/u', $donation->donor_name, 2);
-
-        $data = $this->json(fn () => $this->authenticatedRequest()->post('/Transactions/SubmitOrderRequest', [
-            'id' => $donation->reference,
-            'currency' => $donation->currency,
-            'amount' => (float) $donation->amount(),
-            'description' => 'Donation to Nasenyi Jewish Community',
-            'callback_url' => $this->urlFor('donations.callback'),
-            'cancellation_url' => $this->publicUrl().URL::temporarySignedRoute('donations.cancel', now()->addHours(12), [
+        return $this->submitOrder(
+            $donation->reference, $donation->currency, (float) $donation->amount(), 'Donation to Nasenyi Jewish Community',
+            'donations.callback', (string) $this->settings()['notification_id'], $donation->donor_name,
+            $donation->donor_email, $donation->donor_phone ?? '',
+            $this->publicUrl().URL::temporarySignedRoute('donations.cancel', now()->addHours(12), [
                 'donation' => $donation->reference,
             ], absolute: false),
-            'notification_id' => $this->settings()['notification_id'],
+        );
+    }
+
+    public function accommodationConfigured(): bool
+    {
+        return $this->hasCredentials() && $this->publicUrl() !== null
+            && Str::isUuid((string) config('pesapal.accommodation_notification_id')) && $this->currencies() !== [];
+    }
+
+    /** @return array{trackingId: string, checkoutUrl: string} */
+    public function startAccommodation(string $reference, string $currency, int $minor, array $guest, string $returnPath): array
+    {
+        if (! $this->accommodationConfigured() || ! in_array($currency, $this->currencies(), true)) {
+            throw new RuntimeException('Accommodation payments are unavailable.');
+        }
+
+        return $this->submitOrder(
+            $reference, $currency, $minor / (10 ** Donation::CURRENCY_DECIMALS[$currency]), 'Nasenyi accommodation reservation',
+            'accommodation.callback', config('pesapal.accommodation_notification_id'), $guest['name'], $guest['email'],
+            $guest['phone'], $this->publicUrl().$returnPath,
+        );
+    }
+
+    /** @return array{trackingId: string, checkoutUrl: string} */
+    private function submitOrder(string $reference, string $currency, float $amount, string $description, string $callback, string $notification, string $name, string $email, string $phone, string $cancellation): array
+    {
+        $names = preg_split('/\s+/u', $name, 2);
+        $data = $this->json(fn () => $this->authenticatedRequest()->post('/Transactions/SubmitOrderRequest', [
+            'id' => $reference, 'currency' => $currency, 'amount' => $amount, 'description' => $description,
+            'callback_url' => $this->urlFor($callback), 'cancellation_url' => $cancellation,
+            'notification_id' => $notification,
             'billing_address' => [
-                'email_address' => $donation->donor_email,
-                'phone_number' => $donation->donor_phone ?? '',
-                'first_name' => $name[0],
-                'last_name' => $name[1] ?? '',
+                'email_address' => $email, 'phone_number' => $phone, 'first_name' => $names[0], 'last_name' => $names[1] ?? '',
             ],
         ]));
 
         $trackingId = $data['order_tracking_id'] ?? null;
         $checkoutUrl = $data['redirect_url'] ?? null;
 
-        if (($data['merchant_reference'] ?? null) !== $donation->reference ||
+        if (($data['merchant_reference'] ?? null) !== $reference ||
             ! is_string($trackingId) || ! Str::isUuid($trackingId) ||
             ! is_string($checkoutUrl) || ! $this->isCheckoutUrl($checkoutUrl)) {
             throw new RuntimeException('Pesapal returned an invalid checkout response.');
@@ -82,9 +105,9 @@ class PesapalClient
         ]));
     }
 
-    public function registerIpn(): string
+    public function registerIpn(string $route = 'donations.ipn'): string
     {
-        $url = $this->urlFor('donations.ipn');
+        $url = $this->urlFor($route);
         $data = $this->json(fn () => $this->authenticatedRequest()->post('/URLSetup/RegisterIPN', [
             'url' => $url,
             'ipn_notification_type' => 'GET',
