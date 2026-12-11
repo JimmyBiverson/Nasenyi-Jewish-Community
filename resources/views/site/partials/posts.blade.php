@@ -12,7 +12,7 @@
     @if($custom) style="--posts-desktop:{{ $block['desktop'] }};--posts-tablet:{{ $block['tablet'] }};--posts-mobile:{{ $block['mobile'] }};--posts-gap:{{ $block['gap'] }}px;--posts-ratio:{{ $block['ratio'] }};--posts-fit:{{ $block['fit'] }};--posts-radius:{{ $block['radius'] ?? 16 }}px;--posts-bg:{{ ($block['background'] ?? '') ?: '#fff' }};--posts-text:{{ ($block['text'] ?? '') ?: '#092247' }};--posts-font:{{ $block['font'] ?? 'inherit' }}" @endif>
     <div @class(['story-grid', 'posts-track' => $custom]) data-posts-track>
         @forelse($posts as $post)
-            @include('site.partials.post-card', ['block' => $custom ? $block : []])
+            @include('site.partials.post-card')
         @empty
             <p>No updates found.</p>
         @endforelse

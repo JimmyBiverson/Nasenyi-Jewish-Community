@@ -16,7 +16,7 @@
     };
     $headerImage = $entry->type === 'post' ? '/media/headers/updates.webp' : $fallbackImage;
     $global = $entry->type === 'post' ? (\App\Support\BlogDisplay::settings()['global'] ?? []) : [];
-    $visible = fn (string $field) => \App\Support\BlogDisplay::visible($entry, $field, $global);
+    $visible = fn (string $field, ?bool $default = null) => \App\Support\BlogDisplay::visible($entry, $field, $global, default: $default);
 @endphp
 <x-site-layout
     :title="$entry->seo_title ?: $entry->title"
@@ -35,20 +35,20 @@
         @if($entry->type === 'post')
             <div class="article-meta">
                 @if($entry->published_at && $visible('published'))
-                    <time datetime="{{ $entry->published_at->toDateString() }}">{{ $entry->published_at->format('j F Y') }}</time>
+                    <time data-post-date="published" datetime="{{ $entry->published_at->toDateString() }}">Published {{ $entry->published_at->format('j F Y') }}</time>
                 @endif
                 @if($entry->category && $visible('category'))
                     <a href="{{ route('site.updates', ['category' => $entry->category]) }}">{{ $entry->category }}</a>
                 @endif
-                @if($visible('updated') && $entry->updated_at)<time datetime="{{ $entry->updated_at->toDateString() }}">Updated {{ $entry->updated_at->format('j F Y') }}</time>@endif
+                @if($visible('updated') && $entry->updated_at)<time data-post-date="updated" datetime="{{ $entry->updated_at->toDateString() }}">Updated {{ $entry->updated_at->format('j F Y') }}</time>@endif
                 @include('site.partials.optional-post-meta', ['post' => $entry])
             </div>
         @endif
         @if($entry->type === 'post')
-            @if($entry->summary && $visible('excerpt') && (($entry->display_options['excerpt'] ?? 'inherit') === 'show' || ($global['excerpt'] ?? false)))
+            @if($entry->summary && $visible('excerpt', false))
                 <p class="article-excerpt">{{ $entry->summary }}</p>
             @endif
-            @if($entry->image && $visible('image') && (($entry->display_options['image'] ?? 'inherit') === 'show' || ($global['image'] ?? false)) && ! str_contains((string) $entry->body, $entry->image))
+            @if($entry->image && $visible('image', false) && ! str_contains((string) $entry->body, $entry->image))
                 <figure class="article-featured"><img src="{{ $entry->image }}" alt="" decoding="async"></figure>
             @endif
         @endif

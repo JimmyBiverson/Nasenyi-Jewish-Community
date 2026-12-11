@@ -53,16 +53,28 @@ if (shell && toggle) {
 }
 const pulse = document.querySelector('[data-pulse-url]');
 if (pulse) {
+    let refreshing = false;
+    let feedSignature = '';
+    const number = new Intl.NumberFormat();
     const refresh = async () => {
-        if (document.hidden) return;
+        if (document.hidden || refreshing) return;
+        refreshing = true;
         try {
             const response = await fetch(pulse.dataset.pulseUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
             if (!response.ok) return;
-            const { unread, active, recent } = await response.json();
+            const { unread, active, recent, today } = await response.json();
             pulse.querySelector('[data-unread]').textContent = unread;
             document.querySelectorAll('[data-live-active]').forEach((indicator) => { indicator.textContent = active; });
+            document.querySelectorAll('[data-live-visits]').forEach((item) => { item.textContent = number.format(today.visits); });
+            document.querySelectorAll('[data-live-views]').forEach((item) => { item.textContent = number.format(today.views); });
             const feed = document.querySelector('[data-live-feed]');
-            if (feed && recent.length && !feed.contains(document.activeElement)) {
+            const signature = JSON.stringify(recent);
+            if (feed && signature !== feedSignature && !feed.contains(document.activeElement)) {
+                feedSignature = signature;
+                if (!recent.length) {
+                    feed.textContent = 'New sessions appear here after visitors allow analytics.';
+                    return;
+                }
                 feed.replaceChildren(...recent.map((entry) => {
                     const item = document.createElement('div');
                     item.className = 'notification-row';
@@ -81,10 +93,12 @@ if (pulse) {
             }
         } catch {
             // Leave the last known counts visible.
+        } finally {
+            refreshing = false;
         }
     };
     refresh();
-    setInterval(refresh, 30000);
+    setInterval(refresh, 5000);
     document.addEventListener('visibilitychange', refresh);
 }
 const drawer = document.querySelector('#visitor-drawer');

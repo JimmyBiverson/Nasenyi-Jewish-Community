@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 class BlogDisplay
 {
     public const FIELDS = [
-        'published' => 'Publication date', 'updated' => 'Updated date', 'category' => 'Category',
+        'published' => 'Publication date', 'updated' => 'Last updated date', 'category' => 'Category',
         'tags' => 'Tags', 'author' => 'Authors', 'image' => 'Featured image', 'excerpt' => 'Excerpt',
         'reading' => 'Reading time', 'related' => 'Related posts', 'more' => 'Read story link',
     ];
@@ -41,11 +41,26 @@ class BlogDisplay
             'excerpt_length' => 140, 'custom' => false];
     }
 
-    public static function visible(ContentEntry $post, string $field, array $settings): bool
+    public static function visible(ContentEntry $post, string $field, array $settings, array $section = [], ?bool $default = null): bool
     {
-        $option = $post->display_options[$field] ?? 'inherit';
+        foreach ([$post->display_options[$field] ?? null, $section[$field] ?? null] as $override) {
+            if ($override === 'show' || $override === 'hide') {
+                return $override === 'show';
+            }
+        }
 
-        return $option === 'show' || ($option === 'inherit' && ($settings[$field] ?? self::defaults()[$field]));
+        return (bool) ($settings[$field] ?? $default ?? self::defaults()[$field]);
+    }
+
+    public static function categoryNavigationVisible(array $block): bool
+    {
+        $section = $block['metadata']['category'] ?? null;
+
+        return match ($section) {
+            'show' => true,
+            'hide' => false,
+            default => (bool) (self::settings()['global']['category'] ?? self::defaults()['category']),
+        };
     }
 
     public static function category(Builder $query, string $category): Builder

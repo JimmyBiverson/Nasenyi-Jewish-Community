@@ -6,7 +6,9 @@ use App\Jobs\SendVisitorNotifications;
 use App\Models\ContentEntry;
 use App\Models\SiteSetting;
 use App\Models\User;
+use App\Support\BlogDisplay;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -41,6 +43,19 @@ class AdminAnalyticsTest extends TestCase
         $this->assertDatabaseHas('visitor_sessions', ['views' => 2, 'device' => 'Mobile', 'country' => null, 'source' => 'Organic search']);
     }
 
+    public function test_public_member_visits_are_counted_while_staff_preview_traffic_is_excluded(): void
+    {
+        $headers = ['Origin' => rtrim(url('/'), '/'), 'User-Agent' => self::AGENT];
+        $event = ['event' => (string) Str::uuid(), 'path' => '/', 'consent' => true];
+        $this->actingAs(User::factory()->create(['role' => 'editor']))
+            ->postJson('/visitor-analytics', $event, $headers)->assertNoContent();
+        $this->assertDatabaseEmpty('visitor_page_views');
+
+        $this->actingAs(User::factory()->create())
+            ->postJson('/visitor-analytics', $event, $headers)->assertNoContent();
+        $this->assertDatabaseCount('visitor_page_views', 1);
+    }
+
     public function test_only_admins_can_inspect_visitor_sessions_and_export_reports(): void
     {
         $this->postJson('/visitor-analytics', ['event' => (string) Str::uuid(), 'path' => '/', 'consent' => true],
@@ -60,6 +75,27 @@ class AdminAnalyticsTest extends TestCase
         $this->post(route('admin.notifications.read'))->assertRedirect();
         $this->getJson(route('admin.notifications.pulse'))->assertJsonPath('unread', 0);
         $this->assertDatabaseHas('admin_activity_logs', ['action' => 'admin.notifications.read', 'staff_id' => $admin->id]);
+    }
+
+    public function test_new_visits_dispatch_one_email_job_and_increment_live_totals(): void
+    {
+        Bus::fake([SendVisitorNotifications::class]);
+        SiteSetting::factory()->create(['key' => 'visitor_analytics', 'value' => json_encode([
+            'recipients' => ['info@nasenyijewishcommunity.or.ug'], 'email' => true,
+        ])]);
+        $headers = ['Origin' => rtrim(url('/'), '/'), 'User-Agent' => self::AGENT];
+        $event = ['event' => (string) Str::uuid(), 'path' => '/', 'consent' => true];
+
+        $start = $this->postJson('/visitor-analytics', $event, $headers)->assertNoContent();
+        $this->withCredentials()->withCookie('nasenyi_visitor', $start->getCookie('nasenyi_visitor')->getValue());
+        $this->postJson('/visitor-analytics', $event, $headers)->assertNoContent();
+        $this->postJson('/visitor-analytics', ['event' => (string) Str::uuid(), 'path' => '/updates', 'consent' => true], $headers)->assertNoContent();
+
+        Bus::assertDispatchedTimes(SendVisitorNotifications::class, 1);
+        Bus::assertDispatched(SendVisitorNotifications::class, fn ($job) => $job->queue === 'visitor-notifications');
+        $this->assertDatabaseCount('visitor_notification_logs', 2);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson(route('admin.notifications.pulse'))
+            ->assertOk()->assertJsonPath('today.visits', 1)->assertJsonPath('today.views', 2)->assertJsonPath('unread', 1);
     }
 
     public function test_enabled_email_is_delivered_once_per_session_with_quiet_hours(): void
@@ -120,6 +156,49 @@ class AdminAnalyticsTest extends TestCase
         $this->actingAs($admin)->post(route('admin.blog-display.blocks'), ['name' => 'Community callout', 'action' => 'remove'])
             ->assertSessionHasNoErrors();
         $this->get(route('admin.content.create', ['type' => 'post']))->assertOk()->assertDontSee('Community callout');
+    }
+
+    public function test_blog_display_save_controls_live_post_dates_and_search_overrides(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $post = ContentEntry::factory()->create([
+            'type' => 'post', 'status' => 'published', 'title' => 'Kampala publishing test', 'slug' => 'kampala-publishing-test',
+            'category' => 'Community testing', 'body' => '<p>Content stays intact.</p>',
+            'published_at' => now()->subDays(6), 'updated_at' => now()->subDays(2),
+        ]);
+        $published = $post->published_at;
+        $updated = $post->updated_at;
+        $home = BlogDisplay::block('home') + ['hover' => 'none', 'font' => 'inherit', 'radius' => 16, 'autoplay' => 0];
+        $updates = BlogDisplay::block('updates') + ['hover' => 'none', 'font' => 'inherit', 'radius' => 16, 'autoplay' => 0];
+        $home['ids'] = $updates['ids'] = null;
+        $urls = ['/', '/updates/', '/updates/?category=Community+testing', '/search?q=Kampala', '/kampala-publishing-test/'];
+
+        $this->actingAs($admin)->patch(route('admin.blog-display.update'), [
+            'global' => ['published' => 1, 'updated' => 0, 'category' => 1], 'home' => $home, 'updates' => $updates,
+        ])->assertSessionHasNoErrors();
+        foreach ($urls as $url) {
+            $this->get($url)->assertOk()->assertSee('data-post-date="published"', false)->assertDontSee('data-post-date="updated"', false);
+        }
+
+        $this->patch(route('admin.blog-display.update'), [
+            'global' => ['published' => 0, 'updated' => 1, 'category' => 0], 'home' => $home, 'updates' => $updates,
+        ])->assertSessionHasNoErrors();
+        foreach ($urls as $url) {
+            $this->get($url)->assertOk()->assertDontSee('data-post-date="published"', false)->assertSee('data-post-date="updated"', false);
+        }
+        self::assertEquals($published, $post->refresh()->published_at);
+        self::assertEquals($updated, $post->updated_at);
+        self::assertSame('<p>Content stays intact.</p>', $post->body);
+
+        $home['metadata'] = ['updated' => 'hide'];
+        $this->patch(route('admin.blog-display.update'), [
+            'global' => ['published' => 0, 'updated' => 1], 'home' => $home, 'updates' => $updates,
+        ])->assertSessionHasNoErrors();
+        $this->get('/')->assertDontSee('data-post-date="updated"', false);
+        $this->get('/updates/')->assertSee('data-post-date="updated"', false);
+
+        $post->update(['display_options' => ['updated' => 'hide', 'published' => 'show']]);
+        $this->get('/search?q=Kampala')->assertDontSee('data-post-date="updated"', false)->assertSee('data-post-date="published"', false);
     }
 
     public function test_global_blog_display_can_hide_a_date_without_modifying_the_post(): void

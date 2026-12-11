@@ -18,6 +18,16 @@ class SendVisitorNotifications implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 1200;
 
+    public function __construct()
+    {
+        $this->onQueue('visitor-notifications');
+    }
+
+    public function backoff(): array
+    {
+        return [20, 120, 300];
+    }
+
     public function handle(): void
     {
         $settings = VisitorMetrics::settings();
@@ -57,7 +67,7 @@ class SendVisitorNotifications implements ShouldBeUnique, ShouldQueue
                 $row->country ?: 'Unknown country', $row->device, $row->landing,
                 route('admin.analytics', ['inspect' => $row->session_id]),
             ]))->implode("\n");
-            Mail::raw($body, function (Message $message) use ($settings, $frequency): void {
+            Mail::mailer(config('visitor-analytics.mailer') ?: config('mail.default'))->raw($body, function (Message $message) use ($settings, $frequency): void {
                 $message->to($settings['recipients'])->subject($frequency === 'session' ? 'New Nasenyi website visit' : 'Nasenyi visitor analytics digest');
             });
             DB::table('visitor_notification_logs')->whereIn('id', $batch->pluck('id'))->update(['delivery' => 'sent']);

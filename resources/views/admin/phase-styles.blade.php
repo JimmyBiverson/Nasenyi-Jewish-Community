@@ -44,4 +44,6 @@
 .admin-blog-display fieldset{margin-block:1.2rem}.admin-blog-display [data-posts-preview]{margin-top:.8rem}
 @media(min-width:1141px){.analytics-charts{grid-template-columns:1.2fr 1.1fr .7fr}}
 [data-live-feed] .notification-row{padding:.45rem 0}[data-live-feed] p{margin:.15rem 0;font-size:.82rem;overflow-wrap:anywhere}
+@media(max-width:850px){.sidebar nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));white-space:normal}.sidebar nav a{white-space:normal}.topbar-right{min-width:0;flex-wrap:wrap}.wrap>.panel{min-width:0}}
+@media(max-width:430px){.topbar-right{margin-inline-start:0;gap:.4rem .65rem}.topbar-right details{max-width:100%;overflow-wrap:anywhere}.profile-menu{right:auto;left:0;max-width:calc(100vw - 2rem)}.dashboard-links{grid-template-columns:1fr}.analytics-search{flex-wrap:wrap;width:100%}.analytics-dates input{min-width:0}.admin-blog-display pre{white-space:pre-wrap;overflow-wrap:anywhere}.analytics-dates label{min-width:0}.live-chip{font-size:.78rem}}
 </style>

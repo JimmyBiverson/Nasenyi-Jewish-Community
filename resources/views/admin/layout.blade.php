@@ -52,7 +52,7 @@
             <div class="topbar-right">
                 <details><summary>Dashboards</summary><div class="profile-menu"><a href="{{ route('admin.dashboard') }}">Website overview</a>@if(auth()->user()->role === 'admin')<a href="{{ route('admin.analytics') }}">Visitor analytics</a><small>Accommodation · Future phase</small>@endif</div></details>
                 @if(auth()->user()->role === 'admin')
-                    <a href="{{ route('admin.notifications') }}" data-pulse-url="{{ route('admin.notifications.pulse') }}">Notifications <span class="pill" data-unread>0</span></a>
+                    <a href="{{ route('admin.notifications') }}" data-pulse-url="{{ route('admin.notifications.pulse', absolute: false) }}">Notifications <span class="pill" data-unread>0</span></a>
                 @endif
                 <details><summary>{{ auth()->user()->name }}</summary><div class="profile-menu">
                     <a href="{{ url('/') }}">View website</a>

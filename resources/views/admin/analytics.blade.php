@@ -8,6 +8,8 @@
             <label>From <input type="date" name="from" value="{{ $start }}"></label><label>To <input type="date" name="to" value="{{ $end }}"></label><button>Apply</button>
         </form>
         <span class="live-chip"><span aria-hidden="true"></span><strong data-live-active>{{ $totals['Active visitors'] }}</strong> active now</span>
+        <span class="live-chip live-today"><strong data-live-visits>{{ $totals['Visits today'] }}</strong> visits today</span>
+        <span class="live-chip live-today"><strong data-live-views>–</strong> page views today</span>
         <a class="button ghost" href="{{ route('admin.analytics.export', request()->only('period','from','to')) }}">Export CSV</a>
         <button class="ghost" type="button" data-print>Print report</button>
         <a class="button ghost" href="#analytics-settings">Settings</a>

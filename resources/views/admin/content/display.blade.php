@@ -5,9 +5,10 @@
     <form class="panel admin-blog-display" method="post" action="{{ route('admin.blog-display.update') }}">
         @csrf @method('PATCH')
         <h2>Global post visibility</h2>
+        <p class="subtle">Publication date and last updated date are independent. To hide both, clear both boxes. Section and post overrides show when set to Show or Hide.</p>
         <div class="form-grid">
             @foreach($fields as $key => $label)
-                <label><input type="checkbox" name="global[{{ $key }}]" value="1" @checked(old('global.'.$key, $global[$key]))> {{ $label }}</label>
+                <label><input type="hidden" name="global[{{ $key }}]" value="0"><input type="checkbox" name="global[{{ $key }}]" value="1" @checked(old('global.'.$key, $global[$key]))> {{ $label }}</label>
             @endforeach
         </div>
         @foreach($blocks as $name => $options)
@@ -15,7 +16,7 @@
                 <legend>{{ $name === 'home' ? 'Homepage updates' : 'Updates and archives' }}</legend>
                 <div class="form-grid">
                     @foreach(['custom' => 'Use custom design', 'pagination' => 'Numbered pagination', 'load_more' => 'Load more', 'loop' => 'Loop carousel', 'shadow' => 'Card shadow', 'border' => 'Card border', 'reveal' => 'Entrance animation'] as $key => $label)
-                        <label><input type="checkbox" name="{{ $name }}[{{ $key }}]" value="1" @checked(old($name.'.'.$key, $options[$key] ?? ($key === 'reveal')))> {{ $label }}</label>
+                        <label><input type="hidden" name="{{ $name }}[{{ $key }}]" value="0"><input type="checkbox" name="{{ $name }}[{{ $key }}]" value="1" @checked(old($name.'.'.$key, $options[$key] ?? ($key === 'reveal')))> {{ $label }}</label>
                     @endforeach
                     @foreach(['layout' => \App\Support\BlogDisplay::LAYOUTS, 'order' => ['newest','oldest'], 'ratio' => ['auto','1/1','4/3','3/2','16/9'], 'position'=>['inherit','center','top','bottom'], 'fit' => ['cover','contain'], 'hover' => ['none','lift','zoom'], 'font' => ['inherit','serif','sans-serif']] as $key => $choices)
                         <label class="field">{{ ucfirst($key) }}<select data-option="{{ $key }}" name="{{ $name }}[{{ $key }}]">
@@ -30,7 +31,7 @@
                     @foreach(['category' => 'Category', 'tag' => 'Tag', 'ids' => 'Manual post IDs in display order', 'more_text' => 'Read link label', 'background' => 'Card colour (#RRGGBB)', 'text' => 'Text colour (#RRGGBB)'] as $key => $label)
                         <label class="field">{{ $label }}<input data-option="{{ $key }}" name="{{ $name }}[{{ $key }}]" value="{{ old($name.'.'.$key, $key === 'ids' ? implode(', ', $options['ids']) : ($options[$key] ?? '')) }}"></label>
                     @endforeach
-                    @foreach($fields as $key => $label)
+                    @foreach(\Illuminate\Support\Arr::except($fields, ['related']) as $key => $label)
                         <label class="field">{{ $label }}<select name="{{ $name }}[metadata][{{ $key }}]">
                             @foreach(['inherit','show','hide'] as $choice)
                                 <option value="{{ $choice }}" @selected(old($name.'.metadata.'.$key,$options['metadata'][$key] ?? 'inherit') === $choice)>{{ ucfirst($choice) }}</option>

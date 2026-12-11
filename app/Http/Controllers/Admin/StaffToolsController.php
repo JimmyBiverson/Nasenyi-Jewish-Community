@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
+use App\Services\VisitorMetrics;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,7 +40,13 @@ class StaffToolsController
 
     public function pulse(): JsonResponse
     {
+        $today = now(VisitorMetrics::ZONE)->toDateString();
+
         return response()->json([
+            'today' => [
+                'visits' => VisitorMetrics::sessions($today, $today)->count(),
+                'views' => VisitorMetrics::views($today, $today)->count(),
+            ],
             'unread' => DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->count(),
             'active' => DB::table('visitor_sessions')->where('last_seen', '>=', now()->subMinutes(5))->distinct()->count('visitor_id'),
             'recent' => DB::table('visitor_notification_logs as n')->join('visitor_sessions as s', 's.id', '=', 'n.visitor_session_id')

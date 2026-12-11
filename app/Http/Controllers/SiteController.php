@@ -52,8 +52,10 @@ class SiteController extends Controller
             'posts' => $posts,
             'postsBlock' => $postsBlock,
             'category' => $category,
-            'categories' => BlogDisplay::categories(ContentEntry::published()->where('type', 'post')
-                ->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category')),
+            'categories' => BlogDisplay::categoryNavigationVisible($postsBlock)
+                ? BlogDisplay::categories(ContentEntry::published()->where('type', 'post')
+                    ->whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'))
+                : collect(),
             'filtered' => $category !== '' || $tag !== '',
         ]);
     }
@@ -88,7 +90,7 @@ class SiteController extends Controller
         if ($term !== '') {
             $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
             $matches = ContentEntry::published()
-                ->select(['id', 'slug', 'type', 'title', 'summary', 'image', 'image_position_x', 'image_position_y', 'category', 'published_at'])
+                ->select(['id', 'slug', 'type', 'title', 'summary', 'image', 'image_position_x', 'image_position_y', 'category', 'published_at', 'updated_at', 'tags', 'display_options', 'author_ids', 'body'])
                 ->where(function ($query) use ($pattern): void {
                     $query->whereRaw("title LIKE ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("summary LIKE ? ESCAPE '!'", [$pattern])

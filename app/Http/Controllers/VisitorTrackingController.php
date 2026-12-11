@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendVisitorNotifications;
 use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Services\VisitorMetrics;
@@ -37,7 +38,8 @@ class VisitorTrackingController
         try {
             $settings = VisitorMetrics::settings();
             $agent = substr($request->userAgent() ?? '', 0, 500);
-            if (! $settings['enabled'] || $request->user() || in_array($request->ip(), $settings['excluded_ips'], true)
+            if (! $settings['enabled'] || in_array($request->user()?->role, ['admin', 'editor'], true)
+                || in_array($request->ip(), $settings['excluded_ips'], true)
                 || ($settings['filter_bots'] && ($agent === '' || preg_match('/bot|crawl|spider|headless|preview|curl|monitor|wget/i', $agent)))) {
                 return $response;
             }
@@ -47,8 +49,17 @@ class VisitorTrackingController
             }
             $id = $request->cookie('nasenyi_visitor');
             $id = is_string($id) && Str::isUuid($id) ? $id : (string) Str::uuid();
-            if (! $this->record($request, $id, $path, $data, $agent, $settings)) {
+            $queueNotification = $this->record($request, $id, $path, $data, $agent, $settings);
+            if ($queueNotification === null) {
                 return $response;
+            }
+
+            if ($queueNotification && $settings['frequency'] === 'session') {
+                try {
+                    SendVisitorNotifications::dispatch();
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
             }
 
             return $response->cookie('nasenyi_visitor', $id, $settings['retention_days'] * 1440, '/', null, $request->isSecure(), true, false, 'lax');
@@ -72,9 +83,9 @@ class VisitorTrackingController
         return substr_count($path, '/') === 1 && ContentEntry::published()->where('slug', substr($path, 1))->exists();
     }
 
-    private function record(Request $request, string $id, string $path, array $data, string $agent, array $settings): bool
+    private function record(Request $request, string $id, string $path, array $data, string $agent, array $settings): ?bool
     {
-        return DB::transaction(function () use ($request, $id, $path, $data, $agent, $settings): bool {
+        return DB::transaction(function () use ($request, $id, $path, $data, $agent, $settings): ?bool {
             $now = now();
             $day = $now->copy()->setTimezone(VisitorMetrics::ZONE)->toDateString();
             $newVisitor = DB::table('analytics_visitors')->insertOrIgnore(['id' => $id, 'last_seen' => $now]);
@@ -84,7 +95,7 @@ class VisitorTrackingController
                     DB::table('analytics_visitors')->where('id', $id)->delete();
                 }
 
-                return false;
+                return null;
             }
 
             $previous = DB::table('visitor_sessions')->where('visitor_id', $id)->latest('id')->first();
@@ -134,7 +145,7 @@ class VisitorTrackingController
                     DB::table('analytics_visitors')->where('id', $id)->delete();
                 }
 
-                return false;
+                return null;
             }
 
             DB::table('analytics_visitors')->where('id', $id)->update(['last_seen' => $now]);
@@ -146,7 +157,8 @@ class VisitorTrackingController
                 ]], ['visitor_session_id', 'kind'], ['created_at', 'read_at']);
             }
 
-            if ($new && (! $previous || ! $settings['first_only'])) {
+            $notify = $new && (! $previous || ! $settings['first_only']);
+            if ($notify) {
                 foreach (['dashboard', 'email'] as $kind) {
                     if ($settings[$kind]) {
                         DB::table('visitor_notification_logs')->insertOrIgnore([
@@ -157,7 +169,7 @@ class VisitorTrackingController
                 }
             }
 
-            return true;
+            return $notify && $settings['email'] && $settings['recipients'] !== [];
         }, 3);
     }
 

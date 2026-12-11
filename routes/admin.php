@@ -58,7 +58,7 @@ Route::prefix('admin')->group(function (): void {
             Route::patch('analytics/settings', [AnalyticsController::class, 'settings'])->name('analytics.settings');
             Route::get('notifications', [StaffToolsController::class, 'notifications'])->name('notifications');
             Route::post('notifications/read', [StaffToolsController::class, 'markRead'])->name('notifications.read');
-            Route::get('notifications/pulse', [StaffToolsController::class, 'pulse'])->middleware('throttle:24,1')->name('notifications.pulse');
+            Route::get('notifications/pulse', [StaffToolsController::class, 'pulse'])->middleware('throttle:120,1')->name('notifications.pulse');
             Route::get('activity', [StaffToolsController::class, 'activity'])->name('activity');
             Route::get('donations', [DonationReportController::class, 'index'])->name('donations.index');
             Route::get('donations/{donation}', [DonationReportController::class, 'show'])->name('donations.show');

@@ -1,8 +1,7 @@
 @php
     $global ??= \App\Support\BlogDisplay::settings()['global'] ?? [];
-    $visible = fn (string $field) => $post->type !== 'post' || \App\Support\BlogDisplay::visible($post, $field,
-        isset($block['metadata'][$field]) && $block['metadata'][$field] !== 'inherit'
-            ? [$field => $block['metadata'][$field] === 'show'] + $global : $global);
+    $visible = fn (string $field, ?bool $default = null) => $post->type !== 'post'
+        || \App\Support\BlogDisplay::visible($post, $field, $global, $block['metadata'] ?? [], $default);
     $positionX = \App\Support\PublicImage::position($post->image_position_x);
     $positionY = \App\Support\PublicImage::position($post->image_position_y);
     $position = match($block['position'] ?? 'inherit') {
@@ -20,13 +19,13 @@
             <div class="story-card-meta">
                 @if($post->category && $visible('category'))<span>{{ $post->category }}</span>@endif
                 @if($post->published_at && $visible('published'))
-                    <time datetime="{{ $post->published_at->toDateString() }}">{{ $post->published_at->format('j F Y') }}</time>
+                    <time data-post-date="published" datetime="{{ $post->published_at->toDateString() }}">Published {{ $post->published_at->format('j F Y') }}</time>
                 @endif
                 @if($post->updated_at && $post->type === 'post' && $visible('updated'))
-                    <time datetime="{{ $post->updated_at->toDateString() }}">Updated {{ $post->updated_at->format('j F Y') }}</time>
+                    <time data-post-date="updated" datetime="{{ $post->updated_at->toDateString() }}">Updated {{ $post->updated_at->format('j F Y') }}</time>
                 @endif
                 @if($post->type === 'post') @include('site.partials.optional-post-meta') @endif
-                @if($post->type === 'post' && $post->tags && $visible('tags') && (($block['metadata']['tags'] ?? null) === 'show' || ($post->display_options['tags'] ?? null) === 'show' || ($global['tags'] ?? false)))<span>{{ implode(', ', $post->tags) }}</span>@endif
+                @if($post->type === 'post' && $post->tags && $visible('tags', false))<span>{{ implode(', ', $post->tags) }}</span>@endif
             </div>
             <h3>{{ $post->title }}</h3>
             @if($post->summary && $visible('excerpt'))
