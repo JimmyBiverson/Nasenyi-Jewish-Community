@@ -26,7 +26,7 @@
                     <time datetime="{{ $post->updated_at->toDateString() }}">Updated {{ $post->updated_at->format('j F Y') }}</time>
                 @endif
                 @if($post->type === 'post') @include('site.partials.optional-post-meta') @endif
-                @if(($block['metadata']['tags'] ?? null) === 'show' && $visible('tags') && $post->tags)<span>{{ implode(', ', $post->tags) }}</span>@endif
+                @if($post->type === 'post' && $post->tags && $visible('tags') && (($block['metadata']['tags'] ?? null) === 'show' || ($post->display_options['tags'] ?? null) === 'show' || ($global['tags'] ?? false)))<span>{{ implode(', ', $post->tags) }}</span>@endif
             </div>
             <h3>{{ $post->title }}</h3>
             @if($post->summary && $visible('excerpt'))

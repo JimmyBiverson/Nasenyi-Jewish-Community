@@ -16,11 +16,15 @@ class SiteController extends Controller
     public function home(): View
     {
         $postsBlock = BlogDisplay::block('home');
+        $posts = BlogDisplay::posts($postsBlock);
+        $latestPosts = $postsBlock['pagination'] || ($postsBlock['load_more'] ?? false)
+            ? $posts->paginate($postsBlock['count'], pageName: 'updates_page')->withQueryString()
+            : $posts->limit($postsBlock['count'])->get();
 
         return view('site.home', [
             'postsBlock' => $postsBlock,
             'entry' => ContentEntry::published()->where('type', 'page')->where('slug', '')->first(),
-            'latestPosts' => BlogDisplay::posts($postsBlock)->limit($postsBlock['count'])->get(),
+            'latestPosts' => $latestPosts,
         ]);
     }
 

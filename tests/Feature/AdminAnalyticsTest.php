@@ -104,6 +104,24 @@ class AdminAnalyticsTest extends TestCase
         self::assertSame($publishedAt, $post->refresh()->published_at->format('Y-m-d H:i:s'));
     }
 
+    public function test_admin_can_save_sanitized_reusable_blocks_for_the_post_editor(): void
+    {
+        $data = ['name' => 'Community callout', 'action' => 'save', 'html' => '<p onclick="alert(1)">Plan a visit.</p><script>alert(2)</script>'];
+        $editor = User::factory()->create(['role' => 'editor']);
+        $this->actingAs($editor)->post(route('admin.blog-display.blocks'), $data)->assertForbidden();
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $this->actingAs($admin)->post(route('admin.blog-display.blocks'), $data)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('site_settings', [
+            'key' => 'blog_reusable_blocks', 'value' => json_encode(['Community callout' => '<p>Plan a visit.</p>']),
+        ]);
+        $this->actingAs($editor)->get(route('admin.content.create', ['type' => 'post']))->assertOk()
+            ->assertSee('Community callout');
+        $this->actingAs($admin)->post(route('admin.blog-display.blocks'), ['name' => 'Community callout', 'action' => 'remove'])
+            ->assertSessionHasNoErrors();
+        $this->get(route('admin.content.create', ['type' => 'post']))->assertOk()->assertDontSee('Community callout');
+    }
+
     public function test_global_blog_display_can_hide_a_date_without_modifying_the_post(): void
     {
         $post = ContentEntry::factory()->create(['type' => 'post', 'status' => 'published', 'slug' => 'dated-story', 'published_at' => now()->subDay()]);

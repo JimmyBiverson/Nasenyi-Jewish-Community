@@ -209,11 +209,11 @@ class ContentController extends Controller
         }
 
         $data['slug'] = $slug;
-        $body = $data['body'] ?? '';
-        if (class_exists(HTMLDocument::class)) {
-            $data['body'] = ContentHtml::sanitize($body);
-        } elseif ($body !== (string) $entry->body) {
-            throw ValidationException::withMessages(['body' => 'Content changes need the PHP DOM extension. Other fields can be saved separately.']);
+        if (array_key_exists('body', $data) && (string) $data['body'] !== (string) $entry->body) {
+            if (! class_exists(HTMLDocument::class)) {
+                throw ValidationException::withMessages(['body' => 'Content changes need the PHP DOM extension. Other fields can be saved separately.']);
+            }
+            $data['body'] = ContentHtml::sanitize((string) $data['body']);
         } else {
             unset($data['body']);
         }

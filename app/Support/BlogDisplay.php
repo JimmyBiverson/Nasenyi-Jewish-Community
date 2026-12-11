@@ -28,6 +28,11 @@ class BlogDisplay
         return (array) json_decode((string) SiteSetting::where('key', 'blog_display')->value('value'), true);
     }
 
+    public static function reusableBlocks(): array
+    {
+        return (array) json_decode((string) SiteSetting::where('key', 'blog_reusable_blocks')->value('value'), true);
+    }
+
     public static function block(string $name): array
     {
         return (self::settings()[$name] ?? []) + ['layout' => 'grid', 'count' => $name === 'home' ? 3 : 12,

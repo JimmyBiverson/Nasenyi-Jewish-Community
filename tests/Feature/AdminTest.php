@@ -213,7 +213,7 @@ class AdminTest extends TestCase
             ->assertSee('<img src="'.$images['logo'].'"', false)
             ->assertSee('<meta property="og:image" content="'.url($images['social_image']).'">', false);
         $this->get(route('admin.dashboard'))->assertOk()
-            ->assertSee('<link rel="icon" href="'.$images['favicon'].'" type="image/png">', false);
+            ->assertSee('<link rel="icon" href="'.$images['logo'].'" type="image/png">', false);
 
         $post = ContentEntry::factory()->create(['type' => 'post', 'image' => '/media/article-featured.jpg']);
         ContentEntry::factory()->create(['type' => 'post', 'image' => null]);
@@ -239,6 +239,7 @@ class AdminTest extends TestCase
             ->assertSee('<link rel="icon" href="https://cdn.example.org/nasenyi.ico" type="image/x-icon">', false);
 
         $this->post(route('admin.logout'));
-        $this->get(route('login'))->assertOk()->assertSee('<link rel="icon" href="https://cdn.example.org/nasenyi.ico" type="image/x-icon">', false);
+        $this->get(route('login'))->assertOk()
+            ->assertSee('<link rel="icon" href="'.$images['logo'].'" type="image/png">', false);
     }
 }

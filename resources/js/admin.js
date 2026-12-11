@@ -2,6 +2,26 @@ import Chart from 'chart.js/auto';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const colors = ['#1556df', '#268a57', '#a77214'];
+
+if (!reduced.matches && 'IntersectionObserver' in window) {
+    const format = new Intl.NumberFormat();
+    const observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting) continue;
+            observer.unobserve(target);
+            const value = Number(target.dataset.counter);
+            if (!Number.isFinite(value) || value < 2) continue;
+            const start = performance.now();
+            const update = (now) => {
+                const progress = reduced.matches ? 1 : Math.min((now - start) / 420, 1);
+                target.textContent = format.format(Math.round(value * (1 - (1 - progress) ** 3)));
+                if (progress < 1) requestAnimationFrame(update);
+            };
+            requestAnimationFrame(update);
+        }
+    });
+    document.querySelectorAll('[data-counter]').forEach((counter) => observer.observe(counter));
+}
 for (const chart of document.querySelectorAll('[data-dashboard-chart]')) {
     const { labels, series, type } = JSON.parse(chart.querySelector('script').textContent);
     new Chart(chart.querySelector('canvas'), {

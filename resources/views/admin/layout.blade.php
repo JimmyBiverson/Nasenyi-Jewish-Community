@@ -1,5 +1,5 @@
 @php($logo = \App\Support\SiteBranding::image('logo'))
-@php($favicon = \App\Support\SiteBranding::image('favicon'))
+@php($favicon = $logo)
 @php($faviconType = \App\Support\ImageUpload::mime($favicon))
 <!doctype html>
 <html lang="en">

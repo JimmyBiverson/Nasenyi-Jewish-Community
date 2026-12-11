@@ -62,6 +62,15 @@
         document.getElementById('insert-editor-block')?.addEventListener('click', () => {
             if (!source.hidden) return;
             const name = document.getElementById('editor-block').value;
+            const library = {{ \Illuminate\Support\Js::from($reusableBlocks ?? []) }};
+            if (name.startsWith('saved:')) {
+                const html = library[name.slice(6)];
+                if (!html) return;
+                editor.focus();
+                document.execCommand('insertHTML', false, html);
+                input.value = editor.innerHTML;
+                return;
+            }
             const url = (label, link = false) => {
                 const value = window.prompt(label)?.trim();
                 return value && (/^https?:\/\//i.test(value) || /^\/(?!\/)/.test(value) || (link && value.startsWith('#'))) ? value : null;

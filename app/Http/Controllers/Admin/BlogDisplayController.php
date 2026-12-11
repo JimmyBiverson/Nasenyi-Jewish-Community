@@ -5,9 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Models\ContentEntry;
 use App\Models\SiteSetting;
 use App\Support\BlogDisplay;
+use App\Support\ContentHtml;
+use Dom\HTMLDocument;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class BlogDisplayController
@@ -17,8 +21,38 @@ class BlogDisplayController
         return view('admin.content.display', [
             'fields' => BlogDisplay::FIELDS, 'global' => (BlogDisplay::settings()['global'] ?? []) + BlogDisplay::defaults(),
             'blocks' => ['home' => BlogDisplay::block('home'), 'updates' => BlogDisplay::block('updates')],
+            'reusableBlocks' => BlogDisplay::reusableBlocks(),
             'titles' => ContentEntry::published()->where('type', 'post')->orderBy('title')->pluck('title', 'id'),
         ]);
+    }
+
+    public function updateBlock(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80', 'regex:/^[\pL\pN][\pL\pN ._-]*$/uD'],
+            'action' => ['required', 'in:save,remove'],
+            'html' => ['required_if:action,save', 'nullable', 'string', 'max:15000'],
+        ]);
+
+        DB::transaction(function () use ($data): void {
+            $record = SiteSetting::firstOrCreate(['key' => 'blog_reusable_blocks'], ['value' => '{}']);
+            $record = SiteSetting::lockForUpdate()->findOrFail($record->getKey());
+            $blocks = (array) json_decode($record->value, true);
+            if ($data['action'] === 'remove') {
+                unset($blocks[$data['name']]);
+            } else {
+                abort_unless(class_exists(HTMLDocument::class), 503);
+                $html = ContentHtml::sanitize($data['html']);
+                if (blank($html) || (! isset($blocks[$data['name']]) && count($blocks) >= 20)) {
+                    throw ValidationException::withMessages(['html' => 'Enter safe content and keep the reusable library under 20 blocks.']);
+                }
+                $blocks[$data['name']] = $html;
+                ksort($blocks, SORT_NATURAL | SORT_FLAG_CASE);
+            }
+            $record->update(['value' => json_encode($blocks, JSON_THROW_ON_ERROR)]);
+        });
+
+        return back()->with('status', 'Reusable block library updated.');
     }
 
     public function update(Request $request): RedirectResponse

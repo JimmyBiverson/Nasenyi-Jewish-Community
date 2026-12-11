@@ -68,6 +68,7 @@ Route::prefix('admin')->group(function (): void {
             Route::delete('inbox/{message}', [InboxController::class, 'destroy'])->name('inbox.destroy');
             Route::get('blog-display', [BlogDisplayController::class, 'edit'])->name('blog-display');
             Route::patch('blog-display', [BlogDisplayController::class, 'update'])->name('blog-display.update');
+            Route::post('blog-display/blocks', [BlogDisplayController::class, 'updateBlock'])->name('blog-display.blocks');
             Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
             Route::post('settings/pesapal', [SettingsController::class, 'payments'])->middleware('throttle:6,1')->name('settings.payments');

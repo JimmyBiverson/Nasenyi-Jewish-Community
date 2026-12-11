@@ -80,6 +80,7 @@
                                 @foreach(['paragraph' => 'Paragraph','image'=>'Image','gallery'=>'Gallery','video'=>'Video','embed'=>'Approved YouTube embed','table'=>'Table','button'=>'Button link','columns'=>'Two columns','callout'=>'Reusable callout template'] as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
                                 @endforeach
+                                @foreach(array_keys($reusableBlocks = \App\Support\BlogDisplay::reusableBlocks()) as $name)<option value="saved:{{ $name }}">{{ $name }}</option>@endforeach
                             </select></label>
                             <button class="ghost" type="button" id="insert-editor-block">Insert block</button>
                         @endif

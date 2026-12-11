@@ -44,6 +44,14 @@
                 @include('site.partials.optional-post-meta', ['post' => $entry])
             </div>
         @endif
+        @if($entry->type === 'post')
+            @if($entry->summary && $visible('excerpt') && (($entry->display_options['excerpt'] ?? 'inherit') === 'show' || ($global['excerpt'] ?? false)))
+                <p class="article-excerpt">{{ $entry->summary }}</p>
+            @endif
+            @if($entry->image && $visible('image') && (($entry->display_options['image'] ?? 'inherit') === 'show' || ($global['image'] ?? false)) && ! str_contains((string) $entry->body, $entry->image))
+                <figure class="article-featured"><img src="{{ $entry->image }}" alt="" decoding="async"></figure>
+            @endif
+        @endif
         <div class="prose story-body">{!! \App\Support\StoryLayout::render($entry) !!}</div>
         @if($entry->type === 'post')
             <div class="article-meta article-end">

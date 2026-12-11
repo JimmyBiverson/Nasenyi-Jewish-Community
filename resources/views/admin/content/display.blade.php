@@ -44,4 +44,18 @@
         @endforeach
         <button type="submit">Save display settings</button>
     </form>
+    <section class="panel">
+        <h2>Reusable content blocks</h2>
+        <form method="post" action="{{ route('admin.blog-display.blocks') }}" class="form-grid">
+            @csrf
+            <label class="field">Block name<input name="name" required maxlength="80" list="reusable-block-names" value="{{ old('name') }}"></label>
+            <datalist id="reusable-block-names">@foreach(array_keys($reusableBlocks) as $name)<option value="{{ $name }}"></option>@endforeach</datalist>
+            <label class="field full">Block HTML<textarea name="html" rows="4" maxlength="15000">{{ old('html') }}</textarea></label>
+            <div class="actions"><button type="submit" name="action" value="save">Save or replace block</button>
+                <button type="submit" name="action" value="remove" class="ghost">Remove named block</button></div>
+        </form>
+        @if($reusableBlocks)
+            <ul>@foreach($reusableBlocks as $name => $html)<li><details><summary>{{ $name }}</summary><pre><code>{{ $html }}</code></pre></details></li>@endforeach</ul>
+        @endif
+    </section>
 @endsection
