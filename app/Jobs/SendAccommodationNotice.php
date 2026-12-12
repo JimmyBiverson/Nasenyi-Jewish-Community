@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\AccommodationBooking;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -60,6 +61,17 @@ class SendAccommodationNotice implements ShouldBeUnique, ShouldQueue
             return;
         }
         $body = "Reservation {$booking->reference}\nStatus: ".Str::headline($booking->status)."\n\nView reservation: {$link}\n";
+        $quote = AccommodationBooking::decode($booking->quote);
+        if (! $staff && $notice->event === 'reservation_requested' && $booking->status === 'pending') {
+            $contact = $settings['contact_email'] ?: 'info@nasenyijewishcommunity.or.ug';
+            $required = AccommodationBooking::money($booking->deposit_minor, $booking->currency);
+            $body .= "\nTo confirm your reservation, contact {$contact} for official payment instructions. Amount required to confirm: {$required}.\n";
+        }
+        if (! $staff && in_array($notice->event, ['confirmed', 'payment_due'], true) && isset($quote['balance_due_at']) && $booking->paid_minor < $booking->total_minor) {
+            $deadline = CarbonImmutable::parse($quote['balance_due_at'])->format('j M Y, g:i A');
+            $balance = AccommodationBooking::money($booking->total_minor - $booking->paid_minor, $booking->currency);
+            $body .= "\nOutstanding balance: {$balance}. Due by {$deadline} EAT.\n";
+        }
         Mail::raw($body, fn (Message $message) => $message->to($recipient)->subject($subject));
         DB::table('accommodation_notices')->where('id', $notice->id)->update(['delivery' => 'sent', 'updated_at' => now()]);
     }

@@ -42,9 +42,15 @@ Schedule::call(function (): void {
     $today = now(AccommodationBooking::ZONE)->addDay()->toDateString();
     $service = app(AccommodationBooking::class);
     $service->anonymizeUnpaidGuests();
-    DB::table('accommodation_bookings')->where('check_in', $today)->where('status', 'confirmed')
-        ->whereColumn('paid_minor', '<', 'total_minor')->select('id')->lazyById(100)
-        ->each(fn ($row) => $service->notice($row->id, 'payment_due', $today));
+    $fourDaysAway = now(AccommodationBooking::ZONE)->addDays(4)->toDateString();
+    DB::table('accommodation_bookings')->whereIn('check_in', [$today, $fourDaysAway])->where('status', 'confirmed')
+        ->whereColumn('paid_minor', '<', 'total_minor')->select('id', 'check_in', 'quote')->lazyById(100)
+        ->each(function ($row) use ($service, $today, $fourDaysAway): void {
+            $quote = AccommodationBooking::decode($row->quote);
+            if ($row->check_in === (isset($quote['balance_due_at']) ? $fourDaysAway : $today)) {
+                $service->notice($row->id, 'payment_due', $row->check_in);
+            }
+        });
     foreach (['check_in' => 'arrival_reminder', 'check_out' => 'departure_reminder'] as $field => $event) {
         DB::table('accommodation_bookings')->whereIn('status', ['confirmed', 'checked_in'])->where($field, $today)
             ->select('id')->lazyById(100)->each(fn ($row) => $service->notice($row->id, $event, $today));

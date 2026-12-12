@@ -30,6 +30,12 @@
                 <section class="panel"><h2>Guest requests</h2>
                     @forelse($requests as $item)<article class="notification-row">
                         <strong>{{ \Illuminate\Support\Str::headline($item->kind) }}</strong><p>{{ \Illuminate\Support\Facades\Crypt::decryptString($item->details) }}</p><span class="pill">{{ \Illuminate\Support\Str::headline($item->status) }}</span>
+                        @if($item->kind === 'cancellation')
+                            @php($refund = \App\Services\AccommodationPolicy::refundPercent($booking, \Carbon\CarbonImmutable::parse($item->created_at, config('app.timezone'))))
+                            @if($refund !== null)
+                                <p>Standard accommodation refund entitlement at the time of the request: <strong>{{ $refund }}%</strong>. Credit prior payments against the applicable cancellation charge. Review separately booked services before processing any refund.</p>
+                            @endif
+                        @endif
                         @if($item->status==='open')
                             <form class="toolbar" method="post" action="{{ route('admin.accommodation.request.resolve',$item->id) }}">@csrf @method('PATCH')
                                 <button class="ghost" name="status" value="resolved">Mark handled</button><button class="ghost" name="status" value="declined">Decline</button>
@@ -50,6 +56,9 @@
                     <form method="post" action="{{ route('admin.accommodation.booking.status',$booking->id) }}" class="ac-admin-group">@csrf @method('PATCH')
                         <label class="ac-admin-field">Set status<select name="status">@foreach(['confirmed','checked_in','checked_out','completed','cancelled','no_show'] as $status)
                             <option value="{{ $status }}" @selected($booking->status===$status)>{{ \Illuminate\Support\Str::headline($status) }}</option>@endforeach</select></label>
+                        @if($booking->status === 'confirmed' && isset($quote['balance_due_at']) && $booking->paid_minor < $booking->total_minor)
+                            <label><input type="checkbox" name="written_balance_agreement" value="1"> I verified a written payment agreement allowing check-in with an outstanding balance.</label>
+                        @endif
                         <button>Update status</button>
                     </form>
                     @if($booking->kind==='room' && in_array($booking->status,['pending','awaiting_payment','confirmed'],true) && empty($quote['services']))
@@ -57,6 +66,7 @@
                             <form method="post" action="{{ route('admin.accommodation.booking.amend',$booking->id) }}" class="ac-admin-group">@csrf @method('PATCH')
                                 @include('admin.accommodation.input',['name'=>'check_in','label'=>'New check-in','type'=>'date','value'=>$booking->check_in,'required'=>true])
                                 @include('admin.accommodation.input',['name'=>'check_out','label'=>'New check-out','type'=>'date','value'=>$booking->check_out,'required'=>true])
+                                <label><input type="checkbox" name="guest_agreed" value="1" required> The guest agreed to the requested change and any applicable price difference.</label>
                                 <button>Check and reschedule</button>
                             </form>
                         </details>

@@ -36,11 +36,11 @@ class AccommodationBooking
     public static function settings(): array
     {
         return self::decode(SiteSetting::where('key', 'accommodation')->value('value')) + [
-            'currency' => 'USD', 'hold_minutes' => 30, 'deposit_bps' => 10000, 'tax_bps' => 0,
+            'currency' => 'USD', 'hold_minutes' => 30, 'deposit_bps' => AccommodationPolicy::DEPOSIT_BPS, 'tax_bps' => 0,
             'pay_on_arrival' => false, 'online_payments' => false, 'check_in_time' => '14:00', 'check_out_time' => '11:00',
-            'hero_title' => 'Nasenyi Accommodation', 'hero_intro' => 'Plan a stay with the Nasenyi Jewish Community.',
+            'hero_title' => 'Experience Jewish Hospitality in the Heart of Uganda', 'hero_intro' => 'Welcome to Nasenyi Jewish Community, where Jewish heritage, African culture and genuine hospitality come together.',
             'hero_images' => [], 'cta_heading' => 'Plan your stay at Nasenyi', 'cta_image' => '',
-            'policy' => '', 'privacy' => '', 'amenities' => [], 'contact_email' => '', 'contact_phone' => '',
+            'policy' => '', 'privacy' => '', 'amenities' => config('hospitality.amenities'), 'contact_email' => 'info@nasenyijewishcommunity.or.ug', 'contact_phone' => '',
             'sections' => ['rooms', 'amenities', 'services', 'packages', 'experiences', 'gallery', 'testimonials', 'faq'],
             'animations' => true, 'carousel_autoplay' => 0, 'notice_email' => true, 'notice_templates' => [],
             'notice_staff_email' => '', 'unpaid_guest_retention_days' => 0,
@@ -241,12 +241,19 @@ class AccommodationBooking
         $tax = self::basisPoints($subtotal - $discount, (int) $settings['tax_bps']);
         $total = $subtotal - $discount + $tax;
 
+        $balanceDue = $stay['kind'] === 'room' ? AccommodationPolicy::arrival($stay['check_in'])->subHours(72) : null;
+        $depositRate = $balanceDue === null ? (int) $settings['deposit_bps']
+            : (now()->greaterThanOrEqualTo($balanceDue) ? 10000 : AccommodationPolicy::DEPOSIT_BPS);
+
         return ['room_name' => $type->name ?? null, 'room_type_id' => $type->id ?? null,
             'room_ids' => $allocation->all(), 'nights' => $dates, 'rates' => $rateLines,
             'rooms' => $rooms, 'room_minor' => $roomTotal, 'service_minor' => $serviceTotal,
             'services' => $services, 'package' => $package->name ?? null, 'promo' => $promo->slug ?? null,
             'discount_minor' => $discount, 'tax_minor' => $tax, 'total_minor' => $total,
-            'deposit_minor' => $total === 0 ? 0 : max(1, self::basisPoints($total, (int) $settings['deposit_bps'])),
+            'deposit_minor' => $total === 0 ? 0 : max(1, self::basisPoints($total, $depositRate)),
+            'balance_due_at' => $balanceDue?->toIso8601String(),
+            'check_in_time' => $balanceDue ? AccommodationPolicy::CHECK_IN : null,
+            'check_out_time' => $balanceDue ? AccommodationPolicy::CHECK_OUT : null,
             'pay_on_arrival' => $settings['pay_on_arrival'], 'currency' => $currency];
     }
 
@@ -334,7 +341,7 @@ class AccommodationBooking
                     throw ValidationException::withMessages(['check_in' => 'The price changed. Review the updated quote before submitting again.']);
                 }
                 if ($offline && ! $quote['pay_on_arrival']) {
-                    throw ValidationException::withMessages(['payment' => 'Pay on arrival is unavailable.']);
+                    throw ValidationException::withMessages(['payment' => 'Offline payment instructions are unavailable.']);
                 }
                 $expires = now()->addMinutes((int) self::settings()['hold_minutes']);
                 $id = DB::table('accommodation_bookings')->insertGetId([

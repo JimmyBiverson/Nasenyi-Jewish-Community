@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendAccommodationNotice;
+use App\Mail\ContactFormMessage;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\AccommodationBooking;
 use App\Services\AccommodationPayments;
+use App\Services\AccommodationPolicy;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -34,10 +38,13 @@ class AccommodationTest extends TestCase
         $this->post(route('accommodation.advance'), $this->guest() + ['step' => 2])->assertRedirect();
         $this->post(route('accommodation.advance'), ['step' => 3])->assertRedirect(route('accommodation.review'));
         $this->get(route('accommodation.review'))->assertOk()->assertSee('USD 160.00')->assertDontSee('Card number');
-        $redirect = $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1', 'total_minor' => 1])->assertRedirect();
+        $redirect = $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1', 'terms_version' => session('accommodation.checkout.terms_version'), 'total_minor' => 1])->assertRedirect();
         $booking = DB::table('accommodation_bookings')->first();
         self::assertSame(16000, (int) $booking->total_minor);
         self::assertNotSame($this->guest()['name'], $booking->guest);
+        $guest = AccommodationBooking::guest($booking);
+        self::assertSame(AccommodationPolicy::version($guest['terms_snapshot']), $guest['terms_version']);
+        self::assertSame(16000, (int) $booking->deposit_minor);
         $this->assertDatabaseCount('accommodation_nights', 4);
         Queue::assertPushed(SendAccommodationNotice::class, fn ($job) => $job->eventKey === $booking->id.':reservation_requested:');
 
@@ -47,6 +54,10 @@ class AccommodationTest extends TestCase
         $this->get($invoice)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertSee('%PDF-1.4', false);
         $receipt = URL::temporarySignedRoute('accommodation.document', now()->addHour(), ['document' => 'receipt', 'reference' => $booking->reference], absolute: false);
         $this->get($receipt)->assertNotFound();
+        SiteSetting::where('key', 'accommodation')->update(['value' => json_encode(['policy' => 'Future bookings only.'])]);
+        $terms = URL::temporarySignedRoute('accommodation.document', now()->addHour(), ['document' => 'terms', 'reference' => $booking->reference], absolute: false);
+        $this->get($terms)->assertOk()->assertSee($guest['terms_version'])->assertDontSee('Future bookings only.');
+        $this->get(route('accommodation.policy.download'))->assertOk()->assertSee('Future bookings only.');
         $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1'])->assertRedirect();
         $this->assertDatabaseCount('accommodation_bookings', 1);
         $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
@@ -77,14 +88,14 @@ class AccommodationTest extends TestCase
     public function test_server_verifies_pesapal_amount_and_records_deposit_only_once(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
-        $this->settings(['online_payments' => true, 'deposit_bps' => 2500]);
+        $this->settings(['online_payments' => true]);
         config(['pesapal.environment' => 'sandbox', 'pesapal.consumer_key' => 'sandbox-key', 'pesapal.consumer_secret' => 'sandbox-secret',
             'pesapal.accommodation_notification_id' => (string) Str::uuid(), 'pesapal.public_url' => 'https://staging.example.org', 'pesapal.currencies' => ['USD']]);
-        $booking = app(AccommodationBooking::class)->reserve($this->stay($this->room(), ['rooms' => 1]), $this->guest(), [], (string) Str::uuid(), []);
+        $booking = app(AccommodationBooking::class)->reserve($this->stay($this->room(), ['rooms' => 1, 'check_in' => '2026-12-15', 'check_out' => '2026-12-17']), $this->guest(), [], (string) Str::uuid(), []);
         $tracking = (string) Str::uuid();
         Http::preventStrayRequests();
         $base = 'https://cybqa.pesapal.com/pesapalv3/api';
-        $confirmedAmount = 20.01;
+        $confirmedAmount = 24.01;
         Http::fake([
             $base.'/Auth/RequestToken' => Http::response(['token' => 'sandbox-token', 'status' => 200]),
             $base.'/Transactions/SubmitOrderRequest' => fn ($request) => Http::response([
@@ -99,16 +110,16 @@ class AccommodationTest extends TestCase
         $payments = app(AccommodationPayments::class);
         self::assertSame('https://cybqa.pesapal.com/checkout/example', $payments->start($booking, 'deposit'));
         $attempt = DB::table('accommodation_payments')->first();
-        self::assertSame(2000, (int) $attempt->amount_minor);
+        self::assertSame(2400, (int) $attempt->amount_minor);
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/SubmitOrderRequest')
             && $request['id'] === $attempt->reference && str_ends_with($request['callback_url'], '/accommodation/booking/callback'));
         self::assertNull($payments->verify($attempt->reference, $tracking));
         $this->assertDatabaseHas('accommodation_bookings', ['status' => 'awaiting_payment', 'paid_minor' => 0]);
-        $confirmedAmount = 20;
+        $confirmedAmount = 24;
         $query = ['OrderMerchantReference' => $attempt->reference, 'OrderTrackingId' => $tracking];
         $this->getJson(route('accommodation.ipn', $query))->assertOk();
         $this->getJson(route('accommodation.ipn', $query))->assertOk();
-        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'paid_minor' => 2000, 'payment_status' => 'partial', 'status' => 'confirmed', 'expires_at' => null]);
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'paid_minor' => 2400, 'payment_status' => 'partial', 'status' => 'confirmed', 'expires_at' => null]);
         $this->assertDatabaseCount('accommodation_payments', 1);
         $this->assertDatabaseCount('donations', 0);
         $this->get(route('accommodation.callback', $query))->assertRedirect(route('accommodation.manage'));
@@ -224,6 +235,62 @@ class AccommodationTest extends TestCase
         self::assertSame('', AccommodationBooking::guest($redacted)['email']);
         self::assertSame($this->guest()['email'], AccommodationBooking::guest($retained)['email']);
         self::assertSame($redacted->reference, $abandoned->reference);
+    }
+
+    public function test_supplied_hospitality_content_and_quotation_flow_are_public(): void
+    {
+        Mail::fake();
+        $this->get(route('accommodation.page', 'policies'))->assertOk()
+            ->assertSee('21. Acceptance of Terms')->assertSee('50%')->assertSee('Download Booking Policy');
+        $this->get(route('accommodation.privacy'))->assertOk()->assertSee('Information we collect');
+        $this->get(route('accommodation.page', 'airport-transfers'))->assertOk()->assertSee('Book Round-Trip Transfer');
+        $this->get(route('accommodation.page', 'kosher-meals'))->assertOk()->assertSee('nasenyi-dining-menu.pdf');
+        $this->get(route('accommodation.page', 'packages'))->assertOk()->assertSee('Compare packages')->assertSee('USD 88');
+        $this->get(route('accommodation.journey', 'jewish-festivals'))->assertOk()->assertSee('Sukkot');
+        $this->get(route('accommodation.enquiry.show', ['kind' => 'package', 'selection' => 'custom-journey']))->assertOk()->assertSee('Select your preferred services');
+        $this->get(route('accommodation.page', 'gallery'))->assertOk()->assertSee('People &amp; Culture', false);
+
+        $data = ['name' => 'Journey Guest', 'email' => 'journey@example.test', 'arrival' => now('Africa/Kampala')->addWeek()->toDateString(), 'guests' => 2, 'duration' => 7];
+        $route = route('accommodation.enquiry.store', ['kind' => 'package', 'selection' => 'custom-journey']);
+        $this->post($route, $data + ['services' => ['Unknown option']])->assertSessionHasErrors('services.0');
+        $this->post($route, $data + ['services' => ['Accommodation', 'Breakfast']])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertDatabaseHas('contact_messages', ['email' => 'journey@example.test']);
+        self::assertStringContainsString('Accommodation, Breakfast', DB::table('contact_messages')->value('message'));
+        Mail::assertSent(ContactFormMessage::class,
+            fn ($mail) => $mail->hasTo('info@nasenyijewishcommunity.or.ug'));
+    }
+
+    public function test_staff_need_the_deposit_to_confirm_and_payment_or_an_agreement_to_check_in(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 12:00', AccommodationBooking::ZONE));
+        $this->settings(['pay_on_arrival' => true]);
+        $staff = User::factory()->create();
+        DB::table('accommodation_staff')->insert(['user_id' => $staff->id, 'permission' => 'reception']);
+        $stay = $this->stay($this->room(), ['rooms' => 1, 'check_in' => '2026-12-15', 'check_out' => '2026-12-16']);
+        $booking = app(AccommodationBooking::class)->reserve($stay, $this->guest(), [], (string) Str::uuid(), [], offline: true);
+        $statusRoute = route('admin.accommodation.booking.status', $booking->id);
+
+        $this->actingAs($staff)->patch($statusRoute, ['status' => 'confirmed'])->assertSessionHasErrors('status');
+        app(AccommodationPayments::class)->record($booking->id, ['amount' => '12.00', 'method' => 'cash', 'reference' => 'test-deposit']);
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'status' => 'confirmed', 'paid_minor' => 1200]);
+
+        $this->travelTo(AccommodationPolicy::arrival($stay['check_in']));
+        $this->patch($statusRoute, ['status' => 'checked_in'])->assertSessionHasErrors('status');
+        $this->patch($statusRoute, ['status' => 'checked_in', 'written_balance_agreement' => '1'])->assertSessionHasNoErrors();
+        $saved = DB::table('accommodation_bookings')->find($booking->id);
+        self::assertSame('checked_in', $saved->status);
+        self::assertSame($staff->id, AccommodationBooking::decode($saved->quote)['written_balance_agreement']['verified_by']);
+    }
+
+    public function test_refund_entitlement_uses_east_africa_check_in_and_inclusive_deadlines(): void
+    {
+        $booking = (object) ['status' => 'confirmed', 'check_in' => '2026-12-20',
+            'quote' => json_encode(['balance_due_at' => '2026-12-17T14:00:00+03:00', 'check_in_time' => '14:00'])];
+        $checkIn = AccommodationPolicy::arrival($booking->check_in);
+        self::assertSame(100, AccommodationPolicy::refundPercent($booking, $checkIn->subDays(7)));
+        self::assertSame(50, AccommodationPolicy::refundPercent($booking, $checkIn->subDays(7)->addSecond()));
+        self::assertSame(50, AccommodationPolicy::refundPercent($booking, $checkIn->subHours(72)));
+        self::assertSame(0, AccommodationPolicy::refundPercent($booking, $checkIn->subHours(72)->addSecond()));
     }
 
     private function settings(array $values = []): void

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -39,6 +40,9 @@ class AccommodationDocument
         $lines[] = 'Reservation total: '.AccommodationBooking::money($booking->total_minor, $booking->currency);
         $lines[] = 'Confirmed net payments: '.AccommodationBooking::money($booking->paid_minor, $booking->currency);
         $lines[] = 'Balance: '.AccommodationBooking::money(max(0, $booking->total_minor - $booking->paid_minor), $booking->currency);
+        if ($booking->paid_minor < $booking->total_minor && isset($quote['balance_due_at'])) {
+            $lines[] = 'Balance deadline: '.CarbonImmutable::parse($quote['balance_due_at'])->format('j M Y, g:i A').' EAT';
+        }
         if ($receipt) {
             $lines[] = '';
             foreach (DB::table('accommodation_payments')->where('booking_id', $booking->id)->whereIn('status', ['paid', 'refunded'])->orderBy('id')->get() as $payment) {
@@ -49,6 +53,16 @@ class AccommodationDocument
         return $this->attachment($this->pdf($lines), 'application/pdf', $booking->reference.'-'.$type.'.pdf');
     }
 
+    public function policy(string $terms): Response
+    {
+        $policy = str_replace(["\r\n", "\t"], ["\n", '    |    '], $terms);
+        $policy = preg_replace('/\n{2,}(?!\d+\. |Additional accommodation terms)(?=\S)/', "\n", $policy);
+        $lines = explode("\n", $policy);
+        array_splice($lines, 2, 0, ['Version: '.AccommodationPolicy::version($terms), '']);
+
+        return $this->attachment($this->pdf($lines), 'application/pdf', 'nasenyi-booking-policy.pdf');
+    }
+
     private function attachment(string $content, string $mime, string $name): Response
     {
         return response($content, headers: ['Content-Type' => $mime, 'Content-Disposition' => 'attachment; filename="'.$name.'"',
@@ -57,9 +71,9 @@ class AccommodationDocument
 
     private function pdf(array $lines): string
     {
-        $lines = collect($lines)->flatMap(fn (string $line) => explode("\n", wordwrap(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $line), 87, "\n", true)))->all();
+        $lines = collect($lines)->flatMap(fn (string $line) => explode("\n", wordwrap(preg_replace('/[\x00-\x1F\x7F]/u', ' ', $line), 87, "\n")))->all();
         $pages = array_chunk($lines, 42);
-        $objects = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+        $objects = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
         $children = [];
         foreach ($pages as $index => $page) {
             $pageId = $index * 2 + 4;

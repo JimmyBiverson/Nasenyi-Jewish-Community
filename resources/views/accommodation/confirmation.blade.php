@@ -20,9 +20,10 @@
                         <div><dt>Reservation status</dt><dd>{{ \Illuminate\Support\Str::headline($booking->status) }}</dd></div>
                         <div><dt>Payment status</dt><dd>{{ \Illuminate\Support\Str::headline($booking->payment_status) }}</dd></div>
                         <div><dt>Guests</dt><dd>{{ $booking->adults }} adults · {{ $booking->children }} children</dd></div>
-                        @if($booking->check_in)<div><dt>Check-in</dt><dd>{{ $booking->check_in }} · {{ $settings['check_in_time'] }} EAT</dd></div>
-                        <div><dt>Check-out</dt><dd>{{ $booking->check_out }} · {{ $settings['check_out_time'] }} EAT</dd></div>@endif
+                        @if($booking->check_in)<div><dt>Check-in</dt><dd>{{ $booking->check_in }} · {{ $quote['check_in_time'] ?? $settings['check_in_time'] }} EAT</dd></div>
+                        <div><dt>Check-out</dt><dd>{{ $booking->check_out }} · {{ $quote['check_out_time'] ?? $settings['check_out_time'] }} EAT</dd></div>@endif
                         <div><dt>Amount paid</dt><dd>{{ \App\Services\AccommodationBooking::money($booking->paid_minor,$booking->currency) }}</dd></div>
+                        @if($balance && isset($quote['balance_due_at']))<div><dt>Balance due</dt><dd>{{ \Carbon\CarbonImmutable::parse($quote['balance_due_at'])->format('j M Y, g:i A') }} EAT</dd></div>@endif
                         <div class="ac-total"><dt>Outstanding balance</dt><dd>{{ \App\Services\AccommodationBooking::money($balance,$booking->currency) }}</dd></div>
                     </dl>
                 </section>
@@ -48,10 +49,11 @@
                         </form>
                     </section>
                 @endif
-                @if($active)
-                    <section class="ac-panel"><h2>Request a change</h2>
+                @if($active || $booking->paid_minor > 0)
+                    <section class="ac-panel"><h2>Reservation requests</h2>
                         <form method="post" action="{{ \App\Services\AccommodationBooking::link($booking,'accommodation.request') }}" class="ac-flow">@csrf
-                            <label>Request type<select name="kind"><option value="amendment">Amend reservation</option><option value="services">Add a transfer or meals</option><option value="cancellation">Request cancellation</option></select></label>
+                            <label>Request type<select name="kind">@if($active)<option value="amendment">Modify Reservation</option><option value="services">Add a transfer or meals</option><option value="cancellation">Request Cancellation</option>@endif
+                                @if($booking->paid_minor > 0)<option value="refund">Request Refund</option>@endif</select></label>
                             <label>Details<textarea name="details" required maxlength="1500" rows="3"></textarea></label>
                             <button class="ac-button">Send request</button>
                         </form>
@@ -71,7 +73,10 @@
                     @endif
                     <a href="{{ route('accommodation.page','contact') }}">Contact support</a>
                 </div></section>
-                <section class="ac-panel"><h2>Booking policies</h2><a href="{{ route('accommodation.page','policies') }}">Read the booking and cancellation terms</a></section>
+                <section class="ac-panel ac-flow"><h2>Booking policies</h2>
+                    @if(isset($details['terms_snapshot']))<a href="{{ $doc('terms') }}" download>Download the terms you accepted</a>@endif
+                    <a href="{{ route('accommodation.page','policies') }}">Read the current booking and cancellation terms</a>
+                </section>
             </aside>
         </div>
     </div>

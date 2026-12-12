@@ -17,6 +17,8 @@
         @endforeach
         @if(in_array($item->kind,['meal','transfer'],true))
             <a class="ac-button" href="{{ route('accommodation.booking',['kind'=>$item->kind,$item->kind.'_id'=>$item->id]) }}">{{ $item->kind === 'meal' ? 'Book meals only' : 'Book transfer' }}</a>
+        @elseif($item->kind === 'gallery' && !empty($options['video_url']) && str_starts_with($options['video_url'], 'https://'))
+            <a class="ac-button ac-light" href="{{ $options['video_url'] }}" target="_blank" rel="noopener noreferrer">Watch {{ $item->name }}</a>
         @elseif($item->kind === 'package')
             <a class="ac-button ac-light" href="{{ route('accommodation.package',$item->slug) }}">View package</a>
         @endif

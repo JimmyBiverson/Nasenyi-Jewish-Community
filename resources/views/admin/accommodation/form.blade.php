@@ -56,6 +56,16 @@
                             <label><input type="checkbox" name="weekdays[]" value="{{ $index+1 }}" @checked(in_array($index+1,array_map('intval',old('weekdays',$options['weekdays']??[])),true))> {{ $day }}</label>
                         @endforeach
                     </fieldset>
+                @elseif($section==='gallery')
+                    <label class="ac-admin-field">Gallery category
+                        <select name="category">
+                            <option value="">Uncategorised</option>
+                            @foreach(array_unique(array_filter([...(array) config('hospitality.gallery_categories'), $options['category']??null])) as $category)
+                                <option @selected(old('category',$options['category']??null)===$category)>{{ $category }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    @include('admin.accommodation.input',['name'=>'video_url','label'=>'HTTPS video URL (Videos category)','value'=>$options['video_url']??''])
                 @elseif($section==='package')
                     <label class="ac-admin-field">Required room type<select name="room_type_id"><option value="">Any published type</option>@foreach($roomTypes as $id=>$name)<option value="{{ $id }}" @selected(old('room_type_id',$options['room_type_id']??null)==$id)>{{ $name }}</option>@endforeach</select></label>
                     @foreach(['meal'=>'Included meal','transfer'=>'Included transfer'] as $kind=>$label)
@@ -66,7 +76,7 @@
         @endif
         @if(in_array($section,['rooms','rates','meal','transfer'],true))
             @foreach(['UGX'=>1,'USD'=>100] as $currency=>$scale)
-                @include('admin.accommodation.input',['name'=>'price_'.strtolower($currency),'label'=>$currency.' price','value'=>isset($prices[$currency])?$prices[$currency]/$scale:''])
+                @include('admin.accommodation.input',['name'=>'price_'.strtolower($currency),'label'=>$currency.' price','value'=>isset($prices[$currency])?$prices[$currency]/$scale:($section==='rooms' && !$editing && $currency==='USD' ? '22.00' : '')])
             @endforeach
         @endif
     </div>

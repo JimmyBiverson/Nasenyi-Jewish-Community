@@ -6,6 +6,7 @@ use App\Models\Donation;
 use App\Services\AccommodationBooking;
 use App\Services\AccommodationDocument;
 use App\Services\AccommodationPayments;
+use App\Services\AccommodationPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -116,19 +117,38 @@ class AccommodationController
         ]);
     }
 
-    public function page(string $page): View
+    public function page(Request $request, string $page): View
     {
+        if ($page === 'policies') {
+            $settings = AccommodationBooking::settings();
+
+            return view('accommodation.policies', ['terms' => AccommodationPolicy::current($settings), 'settings' => $settings]);
+        }
         [$title, $kind] = match ($page) {
             'airport-transfers' => ['Airport Pickup & Transfers', 'transfer'], 'kosher-meals' => ['Kosher Meals', 'meal'],
-            'packages' => ['Hospitality Packages', 'package'], 'gallery' => ['Accommodation Gallery', 'gallery'],
+            'packages' => ['Hospitality Packages', 'package'], 'gallery' => ['Nasenyi in Pictures', 'gallery'],
             'policies' => ['Booking Policies', null], 'faqs' => ['Frequently Asked Questions', 'faq'], 'contact' => ['Accommodation Contact', null],
         };
 
+        $category = $request->query('category');
+        $category = in_array($category, config('hospitality.gallery_categories'), true) ? $category : null;
+        $items = $kind ? $this->bookings->catalog($kind)->orderBy('id')->get() : collect();
+        if ($kind === 'gallery' && $category !== null) {
+            $items = $items->filter(fn (stdClass $item): bool => strcasecmp((string) (AccommodationBooking::decode($item->data)['category'] ?? ''), $category) === 0);
+        }
+
         return view('accommodation.page', [
-            'page' => $page, 'title' => $title, 'kind' => $kind,
-            'items' => $kind ? $this->bookings->catalog($kind)->orderBy('id')->get() : collect(),
+            'page' => $page, 'title' => $title, 'kind' => $kind, 'category' => $category,
+            'items' => $items,
             'highlights' => in_array($kind, ['transfer', 'meal'], true) ? $this->bookings->catalog($kind === 'transfer' ? 'vehicle' : 'menu')->orderBy('id')->get() : collect(),
         ]);
+    }
+
+    public function journey(string $slug): View
+    {
+        $journey = config('hospitality.packages')[$slug] ?? abort(404);
+
+        return view('accommodation.journey', compact('slug', 'journey'));
     }
 
     public function package(string $slug): View
@@ -202,11 +222,13 @@ class AccommodationController
         if (! isset($draft['stay'], $draft['guest'], $draft['extras'])) {
             return to_route('accommodation.booking');
         }
+        $settings = AccommodationBooking::settings();
         $draft['review'] = $this->bookings->quote($draft['stay'], $draft['extras']);
+        $draft['terms_version'] = AccommodationPolicy::version(AccommodationPolicy::current($settings));
         $request->session()->put('accommodation.checkout', $draft);
 
         return $this->privateView('accommodation.review', [
-            'draft' => $draft, 'settings' => AccommodationBooking::settings(),
+            'draft' => $draft, 'settings' => $settings,
             'online' => $this->payments->available($draft['stay']['currency']),
         ]);
     }
@@ -228,7 +250,17 @@ class AccommodationController
             throw ValidationException::withMessages(['payment' => 'The selected payment option is unavailable.']);
         }
 
-        $booking = $this->bookings->reserve($draft['stay'], $draft['guest'] + ['terms_accepted_at' => now()->toIso8601String()], $draft['extras'], $draft['request_key'], $draft['review'], $method === 'arrival');
+        $terms = AccommodationPolicy::current(AccommodationBooking::settings());
+        if (($draft['terms_version'] ?? null) !== AccommodationPolicy::version($terms)
+            || $request->input('terms_version') !== $draft['terms_version']) {
+            return to_route('accommodation.review')->withErrors(['terms' => 'The booking terms changed. Please review and accept the current version.']);
+        }
+
+        $booking = $this->bookings->reserve($draft['stay'], $draft['guest'] + [
+            'terms_accepted_at' => now()->toIso8601String(),
+            'terms_version' => $draft['terms_version'],
+            'terms_snapshot' => $terms,
+        ], $draft['extras'], $draft['request_key'], $draft['review'], $method === 'arrival');
         $request->session()->forget('accommodation.checkout');
         $request->session()->put('accommodation.latest', $booking->reference);
         if ($online) {
@@ -330,6 +362,16 @@ class AccommodationController
         }
     }
 
+    public function policyDocument(AccommodationDocument $documents): Response
+    {
+        return $documents->policy(AccommodationPolicy::current(AccommodationBooking::settings()));
+    }
+
+    public function privacy(): View
+    {
+        return view('accommodation.privacy', ['settings' => AccommodationBooking::settings()]);
+    }
+
     public function manage(): Response
     {
         return $this->privateView('accommodation.manage', []);
@@ -350,8 +392,8 @@ class AccommodationController
     public function requestChange(Request $request): RedirectResponse
     {
         $booking = $this->signedBooking($request);
-        $data = $request->validate(['kind' => ['required', 'in:amendment,cancellation,services'], 'details' => ['required', 'string', 'max:1500']]);
-        abort_unless(in_array($booking->status, AccommodationBooking::ACTIVE, true), 409);
+        $data = $request->validate(['kind' => ['required', 'in:amendment,cancellation,services,refund'], 'details' => ['required', 'string', 'max:1500']]);
+        abort_unless($data['kind'] === 'refund' ? $booking->paid_minor > 0 : in_array($booking->status, AccommodationBooking::ACTIVE, true), 409);
         $id = DB::table('accommodation_requests')->insertGetId([
             'booking_id' => $booking->id, 'kind' => $data['kind'],
             'details' => Crypt::encryptString($data['details']), 'created_at' => now(), 'updated_at' => now(),
@@ -363,7 +405,15 @@ class AccommodationController
 
     public function document(Request $request, string $document, AccommodationDocument $documents): Response
     {
-        return $documents->download($this->signedBooking($request), $document);
+        $booking = $this->signedBooking($request);
+        if ($document === 'terms') {
+            $terms = AccommodationBooking::guest($booking)['terms_snapshot'] ?? null;
+            abort_if($terms === null, 404);
+
+            return $documents->policy($terms);
+        }
+
+        return $documents->download($booking, $document);
     }
 
     private function signedBooking(Request $request): stdClass

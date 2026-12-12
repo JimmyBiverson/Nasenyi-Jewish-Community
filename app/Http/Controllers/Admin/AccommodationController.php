@@ -261,6 +261,7 @@ class AccommodationController
             'starts_on' => ['nullable', 'date_format:Y-m-d'], 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'weekdays' => ['nullable', 'array', 'max:7'], 'weekdays.*' => ['integer', 'between:1,7'], 'schedule' => ['nullable', 'string', 'max:700'],
             'category' => ['nullable', 'string', 'max:100'], 'diet' => ['nullable', 'string', 'max:500'],
+            'video_url' => ['nullable', 'url:https', 'max:2048', Rule::requiredIf($kind === 'gallery' && $request->input('category') === 'Videos' && $request->boolean('published'))],
             'room_type_id' => ['nullable', 'integer', 'exists:accommodation_room_types,id'],
             'meal_id' => ['nullable', 'integer', Rule::exists('accommodation_catalog', 'id')->where('kind', 'meal')],
             'transfer_id' => ['nullable', 'integer', Rule::exists('accommodation_catalog', 'id')->where('kind', 'transfer')],
@@ -279,6 +280,9 @@ class AccommodationController
             throw ValidationException::withMessages(['image' => 'Use an image URL or a public image path on this site.']);
         }
         $options = Arr::except($data, ['id', 'name', 'slug', 'description', 'image', 'photo', 'price_ugx', 'price_usd']);
+        if ($kind !== 'gallery') {
+            unset($options['video_url']);
+        }
         $options['weekdays'] = array_map('intval', $options['weekdays'] ?? []);
         $this->persist('accommodation_catalog', $id, Arr::only($data, ['name', 'slug', 'description']) + [
             'kind' => $kind, 'image' => $this->uploaded($request) ?? ($data['image'] ?? null),
@@ -413,9 +417,14 @@ class AccommodationController
     public function bookingStatus(Request $request, int $id): RedirectResponse
     {
         $this->allow($request, 'manager', 'reception');
-        $state = $request->validate(['status' => ['required', 'in:confirmed,checked_in,checked_out,completed,cancelled,no_show']])['status'];
+        $data = $request->validate([
+            'status' => ['required', 'in:confirmed,checked_in,checked_out,completed,cancelled,no_show'],
+            'written_balance_agreement' => ['sometimes', 'accepted'],
+        ]);
+        $state = $data['status'];
+        $staffId = $request->user()->id;
         $this->bookings->expire();
-        DB::transaction(function () use ($id, $state): void {
+        DB::transaction(function () use ($id, $state, $data, $staffId): void {
             $booking = DB::table('accommodation_bookings')->where('id', $id)->lockForUpdate()->firstOrFail();
             if ($booking->status === $state) {
                 return;
@@ -424,12 +433,23 @@ class AccommodationController
                 'pending','awaiting_payment' => ['confirmed', 'cancelled'], 'confirmed' => ['checked_in', 'cancelled', 'no_show', 'completed'],
                 'checked_in' => ['checked_out'],'checked_out' => ['completed'],default => [],
             };
-            if (! in_array($state, $allowed, true) || ($state === 'confirmed' && $booking->paid_minor < $booking->deposit_minor && ! AccommodationBooking::settings()['pay_on_arrival'])
+            $quote = AccommodationBooking::decode($booking->quote);
+            $standardStay = $booking->kind === 'room' && isset($quote['balance_due_at']);
+            $depositRequired = $standardStay || ! AccommodationBooking::settings()['pay_on_arrival'];
+            if (! in_array($state, $allowed, true) || ($state === 'confirmed' && $booking->paid_minor < $booking->deposit_minor && $depositRequired)
                 || ($state === 'checked_in' && ($booking->kind !== 'room' || $booking->check_in > CarbonImmutable::today(AccommodationBooking::ZONE)->toDateString()))
                 || ($state === 'completed' && $booking->kind === 'room' && $booking->status !== 'checked_out')) {
                 throw ValidationException::withMessages(['status' => 'This status change is unavailable for the current reservation.']);
             }
-            DB::table('accommodation_bookings')->where('id', $id)->update(['status' => $state, 'expires_at' => null, 'updated_at' => now()]);
+            $updates = ['status' => $state, 'expires_at' => null, 'updated_at' => now()];
+            if ($state === 'checked_in' && $standardStay && $booking->paid_minor < $booking->total_minor) {
+                if (! isset($data['written_balance_agreement'])) {
+                    throw ValidationException::withMessages(['status' => 'Record the outstanding payment or confirm the guest has a written agreement before check-in.']);
+                }
+                $quote['written_balance_agreement'] = ['verified_at' => now()->toIso8601String(), 'verified_by' => $staffId];
+                $updates['quote'] = json_encode($quote, JSON_THROW_ON_ERROR);
+            }
+            DB::table('accommodation_bookings')->where('id', $id)->update($updates);
             if (in_array($state, ['cancelled', 'no_show', 'checked_out'], true)) {
                 DB::table('accommodation_nights')->where('booking_id', $id)
                     ->when($state === 'checked_out', fn ($query) => $query->where('night', '>=', CarbonImmutable::today(AccommodationBooking::ZONE)->toDateString()))->delete();
@@ -443,6 +463,7 @@ class AccommodationController
     public function amendStay(Request $request, int $id): RedirectResponse
     {
         $this->allow($request, 'manager', 'reception');
+        $request->validate(['guest_agreed' => ['accepted']]);
         $data = $request->validate(['check_in' => ['required', 'date_format:Y-m-d'], 'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in']]);
         $this->bookings->expire();
         DB::transaction(function () use ($data, $id): void {

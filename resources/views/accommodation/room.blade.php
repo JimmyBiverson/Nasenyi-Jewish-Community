@@ -22,7 +22,7 @@
                 <div class="ac-tile-grid"><span>Up to {{ $room->capacity }} guests</span>@if($room->beds)<span>{{ $room->beds }}</span>@endif @if($room->size)<span>{{ $room->size }} m²</span>@endif</div>
                 <section class="ac-panel"><h2>Room description</h2><p class="ac-prose">{{ $room->description }}</p></section>
                 <section class="ac-panel"><h2>Room features and amenities</h2><div class="ac-tile-grid">@forelse(\App\Services\AccommodationBooking::decode($room->amenities) as $amenity)<span>{{ $amenity }}</span>@empty<p>Ask the accommodation team about room facilities.</p>@endforelse</div></section>
-                <section class="ac-panel"><h2>Stay information</h2><p>Check-in from {{ $settings['check_in_time'] }} EAT. Check-out by {{ $settings['check_out_time'] }} EAT.</p>
+                <section class="ac-panel"><h2>Stay information</h2><p>Check-in from {{ \App\Services\AccommodationPolicy::CHECK_IN }} EAT. Check-out by {{ \App\Services\AccommodationPolicy::CHECK_OUT }} EAT.</p>
                     <p>Stay length from {{ $room->min_nights }} to {{ $room->max_nights }} nights.</p><a href="{{ route('accommodation.page','policies') }}">Read booking policies</a></section>
                 @if($rates->isNotEmpty())<section class="ac-panel"><h2>Seasonal rates</h2><ul>@foreach($rates as $rate)<li>{{ $rate->name }} · {{ $rate->starts_on }} to {{ $rate->ends_on }} @if($rate->weekends_only) · Weekends @endif</li>@endforeach</ul></section>@endif
             </div>
