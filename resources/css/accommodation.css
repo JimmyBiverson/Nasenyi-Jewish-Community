@@ -248,7 +248,20 @@ body:has(.ac-site) .site-header, .ac-nav, .ac-mobile-book {
     border-color: #35664f;
 }
 .ac-band .ac-tile-grid > span { background: #cde7d31f; }
-.ac-links { background: #113c30; }
+.ac-links,
+body:has(.ac-site) :is(.site-footer, [data-visitor-analytics]) {
+    background: #113c30;
+    color: #f3f8f5;
+}
+body:has(.ac-site) .footer-brand strong { color: inherit; }
+body:has(.ac-site) .analytics-preferences {
+    color: #f3d78b;
+    text-underline-offset: .18em;
+}
+body:has(.ac-site) .analytics-preferences:focus-visible {
+    outline: 2px solid #f3d78b;
+    outline-offset: -3px;
+}
 .ac-photograph {
     display: block;
     width: 100%;
