@@ -7,6 +7,7 @@ use App\Models\ContentEntry;
 use App\Models\Donation;
 use App\Models\GalleryImage;
 use App\Services\VisitorMetrics;
+use App\Services\WebsiteAlerts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -53,6 +54,7 @@ class DashboardController
             'events' => $events->orderBy('starts_at')->limit(4)->get(),
             'media' => GalleryImage::latest('id')->limit(4)->get(),
             'activity' => $staffAdmin ? DB::table('admin_activity_logs')->latest('id')->limit(6)->get() : collect(),
+            'websiteAlerts' => $staffAdmin ? WebsiteAlerts::recent(5) : collect(),
             'alerts' => $staffAdmin ? DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->latest('id')->limit(5)->get() : collect(),
             'labels' => $labels, 'values' => $values, 'giftSeries' => $giftSeries, 'staffAdmin' => $staffAdmin,
         ]);

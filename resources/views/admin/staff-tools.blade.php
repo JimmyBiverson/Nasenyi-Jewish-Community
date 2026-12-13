@@ -4,6 +4,7 @@
     <header class="page-head"><h1>{{ $mode === 'search' ? 'Search results' : ucfirst($mode) }}</h1>
         @if($mode === 'notifications')<form action="{{ route('admin.notifications.read') }}" method="post">@csrf<button>Mark all read</button></form>@endif
     </header>
+    @if($mode === 'notifications')<section class="panel">@include('admin.website-alerts',['showHeading'=>true])</section>@endif
     @if(($accommodationNotices ?? collect())->isNotEmpty())
         <section class="panel"><h2>Accommodation notifications</h2>
             @foreach($accommodationNotices as $notice)

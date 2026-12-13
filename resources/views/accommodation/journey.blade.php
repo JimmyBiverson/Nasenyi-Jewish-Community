@@ -1,7 +1,9 @@
-<x-accommodation.layout :title="$journey['name']" :intro="$journey['tagline']">
+@php($visual = $journey['photo'] ?? null)
+<x-accommodation.layout :title="$journey['name']" :intro="$journey['tagline']" :image="$visual['image'] ?? null">
     <div class="ac-wrap ac-section ac-split">
         <div class="ac-flow">
             <section class="ac-panel">
+                <x-accommodation.photo :photo="$visual" ratio="wide" />
                 <p class="ac-kicker">{{ $journey['duration'] }}</p>
                 <h2>{{ $journey['tagline'] }}</h2>
                 <p>{{ $journey['intro'] }}</p>

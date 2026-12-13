@@ -28,8 +28,9 @@ class AccommodationBooking
 
     public const CATALOG = [
         'transfer' => 'Transfer routes', 'vehicle' => 'Vehicles', 'driver' => 'Drivers',
-        'meal' => 'Meal packages', 'menu' => 'Menu highlights', 'package' => 'Hospitality packages',
-        'gallery' => 'Gallery', 'testimonial' => 'Testimonials', 'faq' => 'FAQs',
+        'meal' => 'Meal packages', 'menu' => 'Dining menu', 'package' => 'Bookable bundles',
+        'journey' => 'Travel itineraries', 'quote-transfer' => 'Transport quotations',
+        'gallery' => 'Gallery', 'visual' => 'Page and package photos', 'testimonial' => 'Testimonials', 'faq' => 'FAQs',
         'experience' => 'Experiences', 'promo' => 'Promotional codes',
     ];
 
@@ -111,7 +112,7 @@ class AccommodationBooking
         $rooms = (int) $request['rooms'];
         $guests = (int) $request['adults'] + (int) ($request['children'] ?? 0);
 
-        return $rooms <= $request['adults'] && $guests <= $type->capacity * $rooms
+        return ! HospitalityPresentation::sample($type->slug) && $rooms <= $request['adults'] && $guests <= $type->capacity * $rooms
             && $size >= $type->min_nights && $size <= $type->max_nights
             && self::date($nights[0])->gte(CarbonImmutable::today(self::ZONE)->addDays($type->advance_days));
     }
@@ -468,24 +469,23 @@ class AccommodationBooking
     public function notice(int $booking, string $event, string $suffix = ''): void
     {
         $key = $booking.':'.$event.':'.$suffix;
-        $keys = [$key];
-        if (self::settings()['notice_staff_email'] && in_array($event, [
+        if (in_array($event, [
             'reservation_requested', 'confirmed', 'payment_verified', 'payment_failed', 'payment_reversed', 'refund_recorded',
-            'change_requested', 'cancelled', 'service_added', 'transfer_reminder', 'meal_reminder',
+            'change_requested', 'request_resolved', 'reservation_rescheduled', 'cancelled', 'service_added', 'booking_link',
+            'checked_in', 'checked_out', 'completed', 'no_show', 'payment_due', 'arrival_reminder', 'departure_reminder',
+            'transfer_reminder', 'meal_reminder',
         ], true)) {
-            $keys[] = $key.':staff';
+            WebsiteAlerts::record('booking', $booking, "$event:$suffix", Str::headline($event));
         }
-        foreach ($keys as $eventKey) {
-            try {
-                if (DB::table('accommodation_notices')->insertOrIgnore([
-                    'booking_id' => $booking, 'event' => $event, 'event_key' => $eventKey,
-                    'created_at' => now(), 'updated_at' => now(),
-                ])) {
-                    SendAccommodationNotice::dispatch($eventKey);
-                }
-            } catch (Throwable $exception) {
-                report($exception);
+        try {
+            if (DB::table('accommodation_notices')->insertOrIgnore([
+                'booking_id' => $booking, 'event' => $event, 'event_key' => $key,
+                'created_at' => now(), 'updated_at' => now(),
+            ])) {
+                SendAccommodationNotice::dispatch($key);
             }
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 

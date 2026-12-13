@@ -1,6 +1,6 @@
 @php($options = \App\Services\AccommodationBooking::decode($item->data))
 <article class="ac-card">
-    @if($item->image)<div class="ac-card-photo"><img src="{{ $item->image }}" alt="{{ $item->name }}" loading="lazy" width="560" height="315"></div>@endif
+    <x-accommodation.photo :photo="['image'=>$item->image,'alt'=>$options['photo_alt']??$item->name,'credit'=>$options['photo_credit']??null]" />
     <div class="ac-card-body">
         @if(filled($options['category'] ?? null))<span class="ac-kicker">{{ $options['category'] }}</span>@endif
         <h3>{{ $item->name }}</h3><p>{{ $item->description }}</p>

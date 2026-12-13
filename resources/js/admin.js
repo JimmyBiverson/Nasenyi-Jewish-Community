@@ -55,6 +55,7 @@ const pulse = document.querySelector('[data-pulse-url]');
 if (pulse) {
     let refreshing = false;
     let feedSignature = '';
+    let websiteSignature = '';
     const number = new Intl.NumberFormat();
     const refresh = async () => {
         if (document.hidden || refreshing) return;
@@ -62,11 +63,27 @@ if (pulse) {
         try {
             const response = await fetch(pulse.dataset.pulseUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
             if (!response.ok) return;
-            const { unread, active, recent, today } = await response.json();
+            const { unread, active, recent, today, website } = await response.json();
             pulse.querySelector('[data-unread]').textContent = unread;
             document.querySelectorAll('[data-live-active]').forEach((indicator) => { indicator.textContent = active; });
             document.querySelectorAll('[data-live-visits]').forEach((item) => { item.textContent = number.format(today.visits); });
             document.querySelectorAll('[data-live-views]').forEach((item) => { item.textContent = number.format(today.views); });
+            const submissions = document.querySelector('[data-website-alerts]');
+            const currentWebsite = JSON.stringify(website);
+            if (submissions && Array.isArray(website) && currentWebsite !== websiteSignature && !submissions.contains(document.activeElement)) {
+                websiteSignature = currentWebsite;
+                submissions.replaceChildren(...website.map((entry) => {
+                    const item = document.createElement('div');
+                    item.className = 'notification-row';
+                    const link = document.createElement('a');
+                    link.href = entry.url;
+                    link.textContent = entry.label;
+                    const detail = document.createElement('p');
+                    detail.textContent = 'Email ' + entry.delivery + ' · ' + entry.time;
+                    item.append(link, detail);
+                    return item;
+                }));
+            }
             const feed = document.querySelector('[data-live-feed]');
             const signature = JSON.stringify(recent);
             if (feed && signature !== feedSignature && !feed.contains(document.activeElement)) {

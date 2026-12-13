@@ -29,6 +29,7 @@
                 @include('admin.accommodation.input',['name'=>$field,'label'=>$label,'type'=>$field==='description'?'textarea':'text','wide'=>$field==='description','required'=>true,'value'=>$editing->$field??''])
             @endforeach
             <label><input name="published" type="checkbox" value="1" @checked(old('published',$editing->published??false))> Published</label>
+            @if($section === 'visual')<p class="full">Edit the existing photo for a page or package. Keep its public address to keep the photo attached to that location.</p>@endif
             <label class="ac-admin-field">Upload photo<input name="photo" type="file" accept="{{ \App\Support\ImageUpload::accept() }}"></label>
             @if($section==='rooms')
                 <label><input name="featured" type="checkbox" value="1" @checked(old('featured',$editing->featured??false))> Featured room</label>
@@ -38,16 +39,26 @@
                 @include('admin.accommodation.input',['name'=>'amenities','label'=>'Amenities, one per line','type'=>'textarea','value'=>implode("\n",\App\Services\AccommodationBooking::decode($editing->amenities??null))])
                 @include('admin.accommodation.input',['name'=>'images','label'=>'Photo addresses, one per line','type'=>'textarea','value'=>implode("\n",\App\Services\AccommodationBooking::decode($editing->images??null))])
             @else
+                @if(filled($editing->image ?? null))<img src="{{ $editing->image }}" alt="Current photograph" width="200" loading="lazy" style="max-height:120px;object-fit:cover;border-radius:.5rem">@endif
                 @include('admin.accommodation.input',['name'=>'image','label'=>'Photo address','value'=>$editing->image??''])
+                @include('admin.accommodation.input',['name'=>'photo_alt','label'=>'Photo description for screen readers','value'=>$options['photo_alt']??''])
+                @include('admin.accommodation.input',['name'=>'photo_credit','label'=>'Photo source (HTTPS, for illustrative photography)','value'=>$options['photo_credit']??''])
+                @if($section==='menu')
+                    <label><input type="checkbox" name="menu_item" value="1" @checked(old('menu_item',$options['menu_item']??false))> Show as a dish in the dining menu</label>
+                    <label><input type="checkbox" name="advance_order" value="1" @checked(old('advance_order',$options['advance_order']??false))> Requires advance order</label>
+                @endif
                 @php($fields = match($section) {
                     'transfer'=>['airport'=>'Airport','destination'=>'Destination','capacity'=>'Maximum passengers','luggage'=>'Maximum bags','slot_minutes'=>'Scheduling window in minutes','concurrent'=>'Concurrent departures allowed','starts_on'=>'Available from','ends_on'=>'Available through'],
                     'vehicle'=>['capacity'=>'Maximum passengers','luggage'=>'Maximum bags'],
                     'meal'=>['category'=>'Meal category','capacity'=>'Servings available per day','time'=>'Serving time (EAT)','lead_hours'=>'Order deadline in hours','diet'=>'Dietary information','schedule'=>'Schedule note','starts_on'=>'Available from','ends_on'=>'Available through'],
                     'package','promo'=>['discount_bps'=>'Discount in basis points (1000 = 10%)','starts_on'=>'Valid from','ends_on'=>'Valid through'],
-                    'menu'=>['category'=>'Meal category','diet'=>'Dietary information'], default=>[],
+                    'menu'=>['category'=>'Menu section (e.g. Breakfast)','diet'=>'Dietary information'],
+                    'quote-transfer'=>['action_label'=>'Quotation button text'],
+                    'journey'=>['tagline'=>'Subtitle','duration'=>'Duration','audience'=>'Ideal for','display_rate'=>'Displayed room-only rate or quotation label',
+                        'included'=>'What is included','excluded'=>'Charged separately','programme_text'=>'Programme: one line per entry, Label | Details'], default=>[],
                 })
                 @foreach($fields as $field=>$label)
-                    @php($type = match($field) { 'starts_on','ends_on'=>'date','time'=>'time','capacity','luggage','slot_minutes','concurrent','discount_bps','lead_hours'=>'number',default=>'text' })
+                    @php($type = match($field) { 'starts_on','ends_on'=>'date','time'=>'time','capacity','luggage','slot_minutes','concurrent','discount_bps','lead_hours'=>'number','included','excluded','programme_text'=>'textarea',default=>'text' })
                     @include('admin.accommodation.input',['name'=>$field,'label'=>$label,'type'=>$type,'value'=>$options[$field]??''])
                 @endforeach
                 @if($section==='meal')
@@ -74,7 +85,7 @@
                 @endif
             @endif
         @endif
-        @if(in_array($section,['rooms','rates','meal','transfer'],true))
+        @if(in_array($section,['rooms','rates','meal','transfer','menu'],true))
             @foreach(['UGX'=>1,'USD'=>100] as $currency=>$scale)
                 @include('admin.accommodation.input',['name'=>'price_'.strtolower($currency),'label'=>$currency.' price','value'=>isset($prices[$currency])?$prices[$currency]/$scale:($section==='rooms' && !$editing && $currency==='USD' ? '22.00' : '')])
             @endforeach

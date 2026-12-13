@@ -1,5 +1,6 @@
 @php
     $settings = \App\Services\AccommodationBooking::settings();
+    $sample = \App\Services\HospitalityPresentation::sample($room->slug);
     $photos = \App\Services\AccommodationBooking::decode($room->images);
     $prices = \App\Services\AccommodationBooking::decode($room->prices);
     $currency = isset($prices[$search['currency']]) ? $search['currency'] : (array_key_first($prices) ?? $search['currency']);
@@ -28,6 +29,11 @@
             </div>
             <aside class="ac-aside ac-sticky" id="room-booking">
                 <section class="ac-panel">
+                    @if($sample)
+                        <h2>Room preview</h2>
+                        <p>This example uses illustrative photography. Contact the accommodation team for actual rooms, stay details and availability.</p>
+                        <a class="ac-button ac-gold" href="{{ route('accommodation.page','contact') }}">Ask about availability</a>
+                    @else
                     @if(isset($prices[$currency]))<p class="ac-price">{{ \App\Services\AccommodationBooking::money($prices[$currency],$currency) }} <small>base nightly rate</small></p>@endif
                     <h2>Check availability and book</h2>
                     <div class="ac-calendar-title"><a href="{{ route('accommodation.room',['slug'=>$room->slug,'month'=>$month->subMonth()->format('Y-m')]) }}" aria-label="Previous month">‹</a><strong>{{ $month->format('F Y') }}</strong><a href="{{ route('accommodation.room',['slug'=>$room->slug,'month'=>$month->addMonth()->format('Y-m')]) }}" aria-label="Next month">›</a></div>
@@ -38,6 +44,7 @@
                     </div>
                     <p class="ac-muted">Green dates have a room available. Final availability depends on your stay and party size.</p>
                     @include('accommodation.search',['action'=>route('accommodation.booking'),'formId'=>'room-availability','searchTitle'=>'Your stay','searchButton'=>'Continue to booking'])
+                    @endif
                 </section>
             </aside>
         </div>
@@ -46,6 +53,6 @@
         </section>@endif
         <div class="ac-service-pair ac-section"><section class="ac-panel"><h2>Kosher meal options</h2><a href="{{ route('accommodation.page','kosher-meals') }}">Explore meals</a></section><section class="ac-panel"><h2>Airport pickup</h2><a href="{{ route('accommodation.page','airport-transfers') }}">Find a transfer</a></section></div>
     </div>
-    <div class="ac-mobile-book"><a class="ac-button ac-gold" href="#room-booking">Check dates and book</a></div>
+    <div class="ac-mobile-book"><a class="ac-button ac-gold" href="#room-booking">{{ $sample ? 'Ask about availability' : 'Check dates and book' }}</a></div>
     @include('accommodation.cta')
 </x-accommodation.layout>

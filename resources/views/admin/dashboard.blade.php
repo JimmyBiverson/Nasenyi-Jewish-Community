@@ -44,6 +44,7 @@
             @if($media->isEmpty())<p class="subtle">No gallery media yet.</p>@endif
         </section>
         @if($staffAdmin)<section class="panel dash-alerts"><h2>Recent notifications</h2>
+            <div data-website-alerts aria-live="polite">@include('admin.website-alerts',['showHeading'=>false])</div>
             @forelse($alerts as $alert)<p><a href="{{ route('admin.analytics', ['inspect'=>$alert->visitor_session_id]) }}">{{ $alert->kind === 'pageview' ? 'Session viewed another page' : 'New website session' }}</a> · {{ \App\Http\Controllers\Admin\AnalyticsController::time($alert->created_at) }} EAT</p>@empty<p class="subtle">No visitor notifications yet.</p>@endforelse
         </section>@endif
     </div>

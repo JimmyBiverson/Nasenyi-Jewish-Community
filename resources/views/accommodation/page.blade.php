@@ -18,6 +18,7 @@
                         <div class="ac-grid">@foreach($items as $item)@include('accommodation.item-card')@endforeach</div>
                     </section>
                 @endif
+                @php($highlights = $highlights->reject(fn ($record) => !empty(\App\Services\AccommodationBooking::decode($record->data)['menu_item'])))
                 @if($highlights->isNotEmpty())
                     <section class="ac-flow">
                         <h2>Menu highlights</h2>

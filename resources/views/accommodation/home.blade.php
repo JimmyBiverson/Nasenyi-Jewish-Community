@@ -29,7 +29,8 @@
                 @foreach(['transfer'=>['Airport pickup and transfers','airport-transfers','Explore airport transfers'],'meal'=>['Kosher meals','kosher-meals','Explore meal options']] as $kind=>[$name,$slug,$action])
                     @php($service = $collections[$kind]->first())
                     <article class="ac-panel ac-service-preview">
-                        @if($service?->image)<img src="{{ $service->image }}" alt="" loading="lazy">@endif
+                        @php($servicePhoto = $service?->image ?: (\App\Services\HospitalityPresentation::photo('hero-'.$slug)['image'] ?? null))
+                        @if($servicePhoto)<img src="{{ $servicePhoto }}" alt="" loading="lazy">@endif
                         <div><p class="ac-kicker">{{ $kind === 'transfer' ? 'Transportation' : 'Dining' }}</p><h2>{{ $name }}</h2>
                             @if($service)<p>{{ \Illuminate\Support\Str::limit($service->description,175) }}</p>@endif
                             <a class="ac-button ac-gold" href="{{ route('accommodation.page',$slug) }}">{{ $action }}</a>
@@ -42,7 +43,7 @@
             @if($kind === 'package')
                 <section class="ac-wrap ac-section ac-feature" data-ac-reveal>
                     <div class="ac-feature-copy"><p class="ac-kicker">Travel packages</p><h2>Beyond the Ordinary Journey</h2><p>Spend a Shabbat weekend, explore eastern Uganda or plan a longer visit.</p><a class="ac-button ac-light" href="{{ route('accommodation.page','packages') }}">Compare travel packages</a></div>
-                    <div class="ac-grid">@foreach(array_slice(config('hospitality.packages'), 0, 2, true) as $slug=>$journey)<article class="ac-panel ac-editorial-card"><h3>{{ $journey['name'] }}</h3><p>{{ $journey['duration'] }}</p><a href="{{ route('accommodation.journey',$slug) }}">View itinerary</a></article>@endforeach</div>
+                    <div class="ac-grid">@foreach(array_slice(\App\Services\HospitalityPresentation::journeys(), 0, 2, true) as $slug=>$journey)<article class="ac-panel ac-editorial-card ac-image-card"><x-accommodation.photo :photo="$journey['photo'] ?? null" /><h3>{{ $journey['name'] }}</h3><p>{{ $journey['duration'] }}</p><a href="{{ route('accommodation.journey',$slug) }}">View itinerary</a></article>@endforeach</div>
                 </section>
             @endif
             @if($collections[$kind]->isNotEmpty())

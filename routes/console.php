@@ -5,6 +5,7 @@ use App\Jobs\SendVisitorNotifications;
 use App\Services\AccommodationBooking;
 use App\Services\PesapalClient;
 use App\Services\VisitorMetrics;
+use App\Services\WebsiteAlerts;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Schema;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Schedule::call(WebsiteAlerts::retryPending(...))->name('website-alert-email')->everyMinute()->withoutOverlapping();
 
 Schedule::job(new SendVisitorNotifications)->everyMinute()->when(
     fn (): bool => VisitorMetrics::settings()['email']

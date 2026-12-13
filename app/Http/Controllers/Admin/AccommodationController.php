@@ -65,7 +65,7 @@ class AccommodationController
     private static function catalogPermissions(string $kind): array
     {
         return match ($kind) {
-            'transfer', 'vehicle', 'driver' => ['manager', 'transport'],
+            'transfer', 'quote-transfer', 'vehicle', 'driver' => ['manager', 'transport'],
             'meal', 'menu' => ['manager', 'meals'],
             'promo' => ['manager'],
             default => ['manager', 'content'],
@@ -261,6 +261,13 @@ class AccommodationController
             'starts_on' => ['nullable', 'date_format:Y-m-d'], 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'weekdays' => ['nullable', 'array', 'max:7'], 'weekdays.*' => ['integer', 'between:1,7'], 'schedule' => ['nullable', 'string', 'max:700'],
             'category' => ['nullable', 'string', 'max:100'], 'diet' => ['nullable', 'string', 'max:500'],
+            'photo_alt' => ['nullable', 'string', 'max:200'], 'photo_credit' => ['nullable', 'url:https', 'max:2048'],
+            'menu_item' => ['nullable', 'boolean'], 'advance_order' => ['nullable', 'boolean'],
+            'action_label' => ['nullable', 'string', 'max:100'],
+            'tagline' => ['nullable', 'string', 'max:150'], 'audience' => ['nullable', 'string', 'max:100'],
+            'duration' => ['nullable', 'string', 'max:140'], 'display_rate' => ['nullable', 'string', 'max:80'],
+            'included' => ['nullable', 'string', 'max:2200'], 'excluded' => ['nullable', 'string', 'max:2200'],
+            'programme_text' => ['nullable', 'string', 'max:6000'],
             'video_url' => ['nullable', 'url:https', 'max:2048', Rule::requiredIf($kind === 'gallery' && $request->input('category') === 'Videos' && $request->boolean('published'))],
             'room_type_id' => ['nullable', 'integer', 'exists:accommodation_room_types,id'],
             'meal_id' => ['nullable', 'integer', Rule::exists('accommodation_catalog', 'id')->where('kind', 'meal')],
@@ -279,7 +286,15 @@ class AccommodationController
         if (filled($data['image'] ?? null) && ! ContentHtml::safeUrl($data['image'])) {
             throw ValidationException::withMessages(['image' => 'Use an image URL or a public image path on this site.']);
         }
+        if ($kind === 'menu' && $request->boolean('menu_item') && $request->boolean('published')
+            && (blank($data['category'] ?? null) || ! isset($prices['UGX']))) {
+            throw ValidationException::withMessages(['price_ugx' => 'Set the menu section and UGX price for a published menu item.']);
+        }
         $options = Arr::except($data, ['id', 'name', 'slug', 'description', 'image', 'photo', 'price_ugx', 'price_usd']);
+        if ($kind === 'menu') {
+            $options['menu_item'] = $request->boolean('menu_item');
+            $options['advance_order'] = $request->boolean('advance_order');
+        }
         if ($kind !== 'gallery') {
             unset($options['video_url']);
         }

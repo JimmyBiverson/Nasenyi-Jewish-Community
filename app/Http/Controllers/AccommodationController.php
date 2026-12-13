@@ -7,6 +7,7 @@ use App\Services\AccommodationBooking;
 use App\Services\AccommodationDocument;
 use App\Services\AccommodationPayments;
 use App\Services\AccommodationPolicy;
+use App\Services\HospitalityPresentation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -146,7 +147,7 @@ class AccommodationController
 
     public function journey(string $slug): View
     {
-        $journey = config('hospitality.packages')[$slug] ?? abort(404);
+        $journey = HospitalityPresentation::journeys()[$slug] ?? abort(404);
 
         return view('accommodation.journey', compact('slug', 'journey'));
     }
@@ -173,7 +174,7 @@ class AccommodationController
         return $this->privateView('accommodation.booking', [
             'step' => $step, 'stay' => $stay, 'kind' => $kind, 'guest' => $draft['guest'] ?? [],
             'extras' => ($draft['extras'] ?? []) + $request->only(['meal_id', 'transfer_id']),
-            'rooms' => $this->bookings->rooms()->orderBy('name')->get(),
+            'rooms' => $this->bookings->rooms()->orderBy('name')->get()->reject(fn (stdClass $room): bool => HospitalityPresentation::sample($room->slug)),
             'meals' => $this->bookings->catalog('meal')->orderBy('name')->get(),
             'transfers' => $this->bookings->catalog('transfer')->orderBy('name')->get(),
             'vehicles' => $this->bookings->catalog('vehicle')->orderBy('name')->get(),

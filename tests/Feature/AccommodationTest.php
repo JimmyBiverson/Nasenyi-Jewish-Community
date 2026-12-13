@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Services\AccommodationBooking;
 use App\Services\AccommodationPayments;
 use App\Services\AccommodationPolicy;
+use App\Services\WebsiteAlerts;
 use Carbon\CarbonImmutable;
+use Database\Seeders\HospitalityShowcaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -280,6 +282,45 @@ class AccommodationTest extends TestCase
         $saved = DB::table('accommodation_bookings')->find($booking->id);
         self::assertSame('checked_in', $saved->status);
         self::assertSame($staff->id, AccommodationBooking::decode($saved->quote)['written_balance_agreement']['verified_by']);
+    }
+
+    public function test_staff_can_edit_programmes_menu_and_photos_and_see_enquiries_in_notifications(): void
+    {
+        Mail::fake();
+        $this->seed(HospitalityShowcaseSeeder::class);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $existing = DB::table('accommodation_catalog')->where('slug', 'shabbat-weekend')->where('kind', 'journey')->first();
+
+        $this->post(route('admin.accommodation.save', 'journey'), [
+            'id' => $existing->id, 'name' => 'Shabbat and community weekend', 'slug' => 'shabbat-weekend', 'description' => 'A weekend with the community.',
+            'duration' => '3 days / 2 nights', 'display_rate' => 'USD 44', 'programme_text' => 'Friday | Guest welcome',
+            'image' => '/media/headers/community.webp', 'published' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('accommodation.journey', 'shabbat-weekend'))->assertOk()
+            ->assertSee('Shabbat and community weekend')->assertSee('Guest welcome')->assertSee('/media/headers/community.webp');
+
+        $this->post(route('admin.accommodation.save', 'menu'), [
+            'name' => 'Garden plate', 'slug' => 'garden-plate', 'description' => 'Seasonal vegetables.',
+            'category' => 'Ugandan kitchen', 'menu_item' => '1', 'price_ugx' => '12000', 'published' => '1',
+            'image' => '/media/hospitality/salad.webp',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('accommodation.page', 'kosher-meals'))->assertOk()->assertSee('Garden plate')->assertSee('12,000')->assertSee('salad.webp');
+
+        $parameters = ['kind' => 'transfer', 'selection' => 'round-trip'];
+        $input = ['name' => 'Test Guest', 'email' => 'visitor@example.test', 'guests' => 2, 'origin' => 'Entebbe', 'destination' => 'Nasenyi',
+            'arrival' => now(AccommodationBooking::ZONE)->addWeek()->toDateString()];
+        $this->post(route('accommodation.enquiry.store', $parameters), $input)->assertSessionHasErrors('return_date');
+        $this->post(route('accommodation.enquiry.store', $parameters), $input + [
+            'return_date' => now(AccommodationBooking::ZONE)->addDays(9)->toDateString(),
+        ])->assertSessionHasNoErrors();
+        $this->get(route('admin.notifications'))->assertOk()->assertSee('New quotation')->assertSee('Round-Trip Transfers');
+        $this->getJson(route('admin.notifications.pulse'))->assertJsonPath('unread', 1)
+            ->assertJsonPath('website.0.label', 'New quotation · Round-Trip Transfers');
+        $this->get(route('admin.dashboard'))->assertOk()->assertSee('New quotation');
+        $message = DB::table('contact_messages')->where('email', 'visitor@example.test')->value('id');
+        $this->patch(route('admin.inbox.update', $message))->assertRedirect();
+        $this->getJson(route('admin.notifications.pulse'))->assertJsonPath('unread', 0);
+        Mail::assertSent(ContactFormMessage::class, fn ($mail) => $mail->hasTo(WebsiteAlerts::INBOX));
     }
 
     public function test_refund_entitlement_uses_east_africa_check_in_and_inclusive_deadlines(): void

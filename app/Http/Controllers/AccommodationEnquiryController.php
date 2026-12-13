@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\ContactFormMessage;
 use App\Models\ContactMessage;
 use App\Services\AccommodationBooking;
+use App\Services\HospitalityPresentation;
+use App\Services\WebsiteAlerts;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
-use Throwable;
 
 class AccommodationEnquiryController extends Controller
 {
@@ -58,13 +57,7 @@ class AccommodationEnquiryController extends Controller
         }
 
         $message = ContactMessage::create(['name' => $data['name'], 'email' => $data['email'], 'message' => implode("\n", $lines)]);
-        $settings = AccommodationBooking::settings();
-        $recipient = $settings['contact_email'] ?: 'info@nasenyijewishcommunity.or.ug';
-        try {
-            Mail::to($recipient)->send(new ContactFormMessage($message));
-        } catch (Throwable $exception) {
-            report($exception);
-        }
+        WebsiteAlerts::record('quotation', $message->id, 'submitted', 'New quotation · '.$topic);
 
         return to_route('accommodation.enquiry.show', compact('kind', 'selection'))
             ->with('status', 'Your request was received. The team will contact you to discuss availability and pricing.');
@@ -73,8 +66,8 @@ class AccommodationEnquiryController extends Controller
     private function topics(string $kind): array
     {
         return match ($kind) {
-            'package' => array_map(fn (array $package): string => $package['name'], config('hospitality.packages')),
-            'transfer' => array_map(fn (array $service): string => $service[0], config('hospitality.transfer_services')),
+            'package' => array_map(fn (array $package): string => $package['name'], HospitalityPresentation::journeys()),
+            'transfer' => array_map(fn (array $service): string => $service[0], HospitalityPresentation::transport()),
             'dining' => ['meal-plan' => 'Customise Your Meal Plan', 'shabbat' => 'Join Us for Shabbat'],
             default => [],
         };

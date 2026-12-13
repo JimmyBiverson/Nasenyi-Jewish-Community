@@ -1,8 +1,16 @@
 @props(['title', 'intro' => '', 'image' => null, 'slides' => [], 'private' => false, 'heroHome' => false, 'settings' => null])
 @php
     $settings ??= \App\Services\AccommodationBooking::settings();
-    $heroImages = array_values(array_filter($slides ?: [$image ?: '/media/community/hero-dji0916.webp']));
-    $sections = ['airport-transfers' => 'Airport transfers', 'kosher-meals' => 'Kosher meals', 'packages' => 'Packages', 'gallery' => 'Gallery'];
+    $visualSlot = match (true) {
+        $heroHome => 'home',
+        request()->routeIs('accommodation.rooms') => 'rooms',
+        request()->routeIs('accommodation.privacy') => 'privacy',
+        request()->routeIs('accommodation.page') => request()->route('page'),
+        default => null,
+    };
+    $heroPhoto = !$private && $visualSlot ? \App\Services\HospitalityPresentation::photo('hero-'.$visualSlot) : null;
+    $heroImages = array_values(array_filter($slides ?: [$heroPhoto['image'] ?? $image ?? '/media/community/hero-dji0916.webp']));
+    $sections = ['airport-transfers' => 'Airport transfers', 'kosher-meals' => 'Kosher meals', 'packages' => 'Packages', 'gallery' => 'Gallery', 'policies' => 'Booking policies'];
 @endphp
 <x-site-layout :title="$title" :description="$intro ?: 'Accommodation, airport transfers and meals with the Nasenyi Jewish Community.'" :image="$heroImages[0]" :noindex="$private">
     @if(!$private && $heroHome)
@@ -35,6 +43,7 @@
                 <p class="ac-kicker">{{ $heroHome ? 'Nasenyi Jewish Community' : 'Nasenyi Accommodation' }}</p>
                 <h1>{{ $title }}</h1>
                 @if($intro)<p class="ac-intro">{{ $intro }}</p>@endif
+                @if(!$slides && filled($heroPhoto['credit'] ?? null))<a class="ac-banner-credit" href="{{ $heroPhoto['credit'] }}" target="_blank" rel="noopener noreferrer">Illustrative photo</a>@endif
                 @if($heroHome)
                     <div class="ac-actions"><a class="ac-button ac-gold" href="#availability">Book your stay</a><a class="ac-button ac-outline" href="#stay">Explore accommodation</a></div>
                     <div class="ac-highlights"><span>Rooms and suites</span><span>Kosher meal options</span><span>Airport transfers</span><span>Community experiences</span></div>

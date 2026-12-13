@@ -1,3 +1,4 @@
+@php($transport = \App\Services\HospitalityPresentation::transport())
 <section class="ac-flow">
     <div class="ac-editorial-intro">
         <h2>Your Journey Begins with Us</h2>
@@ -7,8 +8,10 @@
     </div>
     <h2>Transportation services</h2>
     <div class="ac-grid">
-        @foreach(config('hospitality.transfer_services') as $selection => [$name, $description, $action])
-            <article class="ac-panel ac-editorial-card">
+        @foreach($transport as $selection => $transfer)
+            @php([$name, $description, $action] = $transfer)
+            <article class="ac-panel ac-editorial-card ac-image-card">
+                <x-accommodation.photo :photo="$transfer[3] ?? null" />
                 <h3>{{ $name }}</h3><p>{{ $description }}</p>
                 <a class="ac-button ac-light" href="{{ route('accommodation.enquiry.show', ['kind'=>'transfer','selection'=>$selection]) }}">{{ $action }}</a>
             </article>
@@ -33,7 +36,7 @@
         <h2>From Arrival to Departure, We Are Here to Assist</h2>
         <p>Allow us to help coordinate your journey so that you can focus on discovering Uganda, experiencing Jewish heritage and creating meaningful memories.</p>
         <div class="ac-actions">
-            <a class="ac-button ac-gold" href="{{ route('accommodation.enquiry.show',['kind'=>'transfer','selection'=>'private']) }}">Request a Transfer</a>
+            <a class="ac-button ac-gold" href="{{ isset($transport['private']) ? route('accommodation.enquiry.show',['kind'=>'transfer','selection'=>'private']) : route('accommodation.page','contact') }}">Request a Transfer</a>
             <a class="ac-button" href="{{ route('accommodation.page','contact') }}">Contact Transportation Team</a>
             <a class="ac-button ac-light" href="{{ route('accommodation.rooms') }}">Book Your Stay</a>
         </div>
