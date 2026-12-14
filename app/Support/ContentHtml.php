@@ -162,6 +162,7 @@ class ContentHtml
         return match ($host) {
             'www.youtube.com', 'www.youtube-nocookie.com', 'youtube.com' => str_starts_with($path, '/embed/'),
             'www.google.com', 'maps.google.com' => $path === '/maps' || str_starts_with($path, '/maps/embed'),
+            'drive.google.com' => preg_match('~^/file/d/[A-Za-z0-9_-]+/preview$~D', $path) === 1,
             default => false,
         };
     }

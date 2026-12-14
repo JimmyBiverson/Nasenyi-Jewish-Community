@@ -1,6 +1,8 @@
 <section class="dashboard-metrics" aria-label="Key figures">
     @foreach($counts as $label => $count)
-        <div class="dashboard-metric">
+        @php($href = $metricLinks[$label] ?? null)
+        @php($tag = $href ? 'a' : 'div')
+        <{{ $tag }} class="dashboard-metric" @if($href) href="{{ $href }}" @endif>
             <span class="metric-icon" aria-hidden="true">{{ ['▥', '✎', '▤', '▦', '▧', '♡', '◷', '◈'][$loop->index % 8] }}</span>
             <div><span>{{ $label }}</span>
                 <strong @if($label !== 'Average session') data-counter="{{ $count }}" @endif>{{ $label === 'Average session' ? gmdate('H:i:s', $count) : number_format($count) }}</strong>
@@ -8,6 +10,6 @@
                     <small>{{ sprintf('%+.0f%%', ($count - $previous[$label]) * 100 / $previous[$label]) }} vs previous period</small>
                 @endif
             </div>
-        </div>
+        </{{ $tag }}>
     @endforeach
 </section>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ContentEntry;
 use App\Models\Donation;
 use App\Models\DonationCause;
 use App\Services\PesapalClient;
@@ -28,6 +29,8 @@ class DonationController extends Controller
         $selectedCause = $request->query('cause');
 
         return view('donations.show', [
+            'headerImage' => ContentEntry::published()->where('type', 'page')->where('slug', 'donation')->value('header_image')
+                ?: '/media/community/mayim-chayim-community.webp',
             'causes' => DonationCause::query()->where('is_active', true)->orderBy('title')->get(),
             'currencies' => $this->pesapal->currencies(),
             'available' => $this->pesapal->isConfigured(),

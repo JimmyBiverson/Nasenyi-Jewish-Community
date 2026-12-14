@@ -17,6 +17,8 @@
 .dashboard-banner{border-radius:1rem;min-height:10rem;padding:clamp(1.2rem,3vw,2.25rem);display:flex;align-items:center;color:white;margin-bottom:1rem;background:linear-gradient(95deg,#051b3b 0%,#0b3b77e8 43%,#14395420 100%),url('/media/community/hero-dji0916.webp') center 47%/cover;border-bottom:3px solid #e0b958}
 .dashboard-banner h1{font:700 clamp(1.9rem,4vw,3.3rem)/1.1 Georgia,serif;margin:.25rem 0 .45rem;letter-spacing:-.025em}.dashboard-banner p{margin:0;color:#f0f5ff}.dashboard-brandline{color:#ffdc87;letter-spacing:.18em;font-size:.7rem;font-weight:760;text-transform:uppercase}
 .dashboard-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.7rem),1fr));gap:.65rem;margin:0 0 .9rem}
+.dashboard-metric[href]{color:inherit;text-decoration:none}
+.dashboard-metric[href]:is(:hover,:focus-visible){border-color:#3264ae;background:#f4f8ff}
 .dashboard-metric,.panel{border-radius:.85rem;box-shadow:0 3px 10px #1230680b;background:#fff;border:1px solid var(--line)}
 .dashboard-metric{display:flex;gap:.65rem;padding:.9rem;align-items:flex-start;font-size:.78rem}.dashboard-metric strong,.dashboard-links strong{display:block;font-size:1.52rem;font-weight:820;line-height:1.2}.dashboard-metric small{display:block;color:#526786;margin-top:.2rem}.metric-icon{display:grid;place-items:center;font-size:1.22rem;width:2.2rem;height:2.2rem;flex:none;color:#1046a0;background:#e6efff;border-radius:.6rem}.dashboard-metric:nth-child(3n+2) .metric-icon{background:#fff2d7;color:#975813}.dashboard-metric:nth-child(3n) .metric-icon{background:#e4f5e9;color:#17743b}
 .dashboard-grid,.analytics-charts,.analytics-breakdowns{display:grid;gap:.75rem;margin-bottom:.78rem}

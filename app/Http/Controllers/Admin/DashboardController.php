@@ -49,8 +49,19 @@ class DashboardController
             $counts['Verified donations'] = $gifts->count();
         }
 
+        $metricLinks = [
+            'Total visitors' => $staffAdmin ? route('admin.analytics', ['period' => 30]) : '#visitor-traffic',
+            'Published posts' => route('admin.content.index', ['type' => 'post', 'state' => 'published']),
+            'Website pages' => route('admin.content.index', ['type' => 'page', 'state' => 'published']),
+            'Upcoming events' => route('admin.collections.index', 'events'),
+            'Gallery images' => route('admin.collections.index', 'gallery'),
+        ];
+        if ($staffAdmin) {
+            $metricLinks['Verified donations'] = route('admin.donations.index', ['status' => 'completed']);
+        }
+
         return view('admin.dashboard', [
-            'counts' => $counts, 'recent' => $posts->latest('updated_at')->limit(5)->get(),
+            'counts' => $counts, 'metricLinks' => $metricLinks, 'recent' => $posts->latest('updated_at')->limit(5)->get(),
             'events' => $events->orderBy('starts_at')->limit(4)->get(),
             'media' => GalleryImage::latest('id')->limit(4)->get(),
             'activity' => $staffAdmin ? DB::table('admin_activity_logs')->latest('id')->limit(6)->get() : collect(),

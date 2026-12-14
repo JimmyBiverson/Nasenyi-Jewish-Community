@@ -4,7 +4,7 @@
     @include('admin.banner', ['heading' => 'Nasenyi Admin Dashboard', 'description' => 'Manage your content, community events, media and donations.'])
     @include('admin.metrics')
     <div class="dashboard-grid">
-        <section class="panel dash-traffic"><h2>Visitor traffic</h2><p class="subtle">Unique visitors by day · Last 30 days</p>
+        <section class="panel dash-traffic" id="visitor-traffic"><h2>Visitor traffic</h2><p class="subtle">Unique visitors by day · Last 30 days</p>
             @include('admin.chart', ['datasets' => ['Daily visitors' => $values], 'accessibleLabel' => 'Daily visitors over the last 30 days'])
             @if($staffAdmin)<a href="{{ route('admin.analytics') }}">Open analytics →</a>@endif
         </section>

@@ -29,7 +29,17 @@ class AdminTest extends TestCase
         $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'password'])
             ->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($admin);
-        $this->get(route('admin.dashboard'))->assertOk()->assertSee('Verified donations');
+        $dashboard = $this->get(route('admin.dashboard'))->assertOk()->assertSee('Verified donations');
+        foreach ([
+            route('admin.analytics', ['period' => 30]),
+            route('admin.content.index', ['type' => 'post', 'state' => 'published']),
+            route('admin.content.index', ['type' => 'page', 'state' => 'published']),
+            route('admin.collections.index', 'events'),
+            route('admin.collections.index', 'gallery'),
+            route('admin.donations.index', ['status' => 'completed']),
+        ] as $destination) {
+            $dashboard->assertSee('class="dashboard-metric"  href="'.e($destination).'"', false);
+        }
         $this->post(route('admin.logout'))->assertRedirect(route('login'));
         $this->assertGuest();
     }
