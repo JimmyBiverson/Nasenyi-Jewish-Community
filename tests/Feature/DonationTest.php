@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendDonationReceipt;
+use App\Jobs\SendWebsiteAlert;
 use App\Mail\DonationReceipt;
 use App\Models\Donation;
 use App\Models\DonationCause;
@@ -223,7 +224,9 @@ class DonationTest extends TestCase
         $this->get($response->headers->get('Location'))->assertOk()->assertSee('Payment failed');
         $this->assertSame('failed', $donation->refresh()->status);
         $this->assertNull($donation->paid_at);
-        Queue::assertNothingPushed();
+        Queue::assertNotPushed(SendDonationReceipt::class);
+        Queue::assertPushed(SendWebsiteAlert::class);
+        $this->assertDatabaseHas('website_alerts', ['kind' => 'donation', 'label' => 'Donation failed']);
     }
 
     public function test_ipn_registration_uses_the_public_https_url(): void

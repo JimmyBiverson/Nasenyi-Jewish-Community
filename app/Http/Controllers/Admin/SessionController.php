@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AccommodationAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,13 +25,13 @@ class SessionController extends Controller
             'password' => ['required', 'string', 'max:4096'],
         ]);
 
-        if (! Auth::attemptWhen($credentials, fn (User $user): bool => in_array($user->role, ['admin', 'editor'], true))) {
+        if (! Auth::attemptWhen($credentials, fn (User $user): bool => in_array($user->role, ['admin', 'editor'], true) || AccommodationAccess::can($user))) {
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('admin.dashboard'));
+        return redirect()->intended(route(in_array(Auth::user()->role, ['admin', 'editor'], true) ? 'admin.dashboard' : 'admin.accommodation.dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse

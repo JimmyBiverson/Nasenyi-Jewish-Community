@@ -6,6 +6,7 @@
             <div><input id="search-term" name="q" type="search" maxlength="120" value="{{ $term }}" placeholder="Search by topic, page, or story…" required><button class="button button-gold" type="submit">Search</button></div>
         </form>
         @if($matches)
+            @php($global = \App\Support\BlogDisplay::settings()['global'] ?? [])
             <p class="search-summary">{{ $matches->total() }} {{ \Illuminate\Support\Str::plural('result', $matches->total()) }} for “{{ $term }}”</p>
             <div class="story-grid">
                 @forelse($matches as $post)

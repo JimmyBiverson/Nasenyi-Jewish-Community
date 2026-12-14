@@ -99,5 +99,6 @@ class PesapalDonations
         $history[] = ['status' => $status, 'source' => $source, 'at' => now()->toIso8601String()];
 
         $donation->forceFill(['status' => $status, 'payment_history' => $history])->save();
+        WebsiteAlerts::record('donation', $donation->id, $status, 'Donation '.str_replace('_', ' ', $status));
     }
 }

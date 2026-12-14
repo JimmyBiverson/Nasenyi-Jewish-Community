@@ -10,7 +10,7 @@
             <dt>Status</dt><dd>{{ $message->read_at ? 'Read' : 'Unread' }}</dd>
         </dl>
         <h2>Message</h2>
-        <p class="body-text">{{ $message->message }}</p>
+        <p class="body-text" style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $message->message }}</p>
         <div class="actions">
             <form action="{{ route('admin.inbox.update', $message) }}" method="post">
                 @csrf

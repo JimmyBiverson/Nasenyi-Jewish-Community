@@ -7,6 +7,8 @@ use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Models\GalleryImage;
 use App\Models\SiteSetting;
+use App\Support\ContentHtml;
+use Database\Seeders\MayimChayimReleaseSeeder;
 use Database\Seeders\NasenyiContentSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +23,32 @@ class PublicWebsiteTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
+    }
+
+    public function test_mayim_chayim_article_is_published_with_its_video_and_photographs(): void
+    {
+        $seeder = MayimChayimReleaseSeeder::class;
+        $this->seed($seeder);
+        $this->seed($seeder);
+        $this->assertDatabaseCount('content_entries', 1);
+        $this->assertDatabaseCount('gallery_images', 5);
+
+        $url = route('site.page', 'mayim-chayim-symposium-nasenyi');
+        $this->get($url)->assertOk()
+            ->assertSee('rel="canonical" href="'.$url.'/"', false)
+            ->assertSee('Mayim Chayim Symposium in Nasenyi, Uganda')
+            ->assertSee('288 participants')
+            ->assertSee('https://drive.google.com/file/d/1kyDUq7vr3fKhmPGvec1IiPRTAGtfdNUn/preview')
+            ->assertSee('Mayim Chayim symposium recording with subtitles')
+            ->assertSeeInOrder(['Learning Through Community Dialogue', 'Watch the Mayim Chayim symposium', 'Continuing the Conversation']);
+        $this->get(route('site.updates'))->assertOk()->assertSee($url);
+        $this->get(route('donations.show'))->assertOk()->assertSee('mayim-chayim-community.webp');
+        $this->get(route('accommodation.page', ['page' => 'gallery', 'category' => 'Community Projects']))
+            ->assertOk()->assertSee('mayim-chayim-symposium.webp');
+
+        $this->assertSame('', ContentHtml::sanitize(
+            '<iframe src="https://drive.google.com/file/d/sample/edit"></iframe><iframe src="https://example.test/file/d/sample/preview"></iframe>'
+        ));
     }
 
     public function test_original_headings_and_legacy_links_are_preserved(): void
@@ -124,7 +152,7 @@ class PublicWebsiteTest extends TestCase
             '/contact-us/' => '/media/headers/contact.webp',
             '/events/' => '/media/headers/events.webp',
             '/search/' => '/media/headers/search.webp',
-            '/donation/' => '/media/headers/donation.webp',
+            '/donation/' => '/media/community/mayim-chayim-community.webp',
         ];
 
         foreach ($pages as $url => $image) {

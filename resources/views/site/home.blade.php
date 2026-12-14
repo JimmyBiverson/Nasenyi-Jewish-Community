@@ -67,7 +67,7 @@
         eyebrow="From Mbale to the world"
         title="Come encounter Nasenyi"
         body="Walk the hills, share a meal, and hear the stories that carried a community across a century."
-        :href="route('site.contact')"
+        :href="route('accommodation.home')"
         label="Plan a visit"
         image="/media/headers/community.webp"
         tone="amber"
@@ -78,11 +78,7 @@
                 <h2 id="latest-heading">Latest Community Updates</h2>
                 <a class="text-link" href="{{ route('site.updates') }}/">View all updates <span aria-hidden="true">→</span></a>
             </div>
-            <div class="story-grid">
-                @foreach($latestPosts as $post)
-                    @include('site.partials.post-card')
-                @endforeach
-            </div>
+            @include('site.partials.posts', ['posts' => $latestPosts, 'block' => $postsBlock, 'instance' => 'homepage-posts'])
         </section>
     @endif
 </x-site-layout>

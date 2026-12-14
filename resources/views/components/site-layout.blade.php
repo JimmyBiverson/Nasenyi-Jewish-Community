@@ -10,6 +10,11 @@
     <link rel="canonical" href="{{ $canonicalUrl }}">
     <link rel="icon" href="{{ $favicon }}" type="{{ $faviconType }}">
     <link rel="apple-touch-icon" href="{{ url($logo) }}">
+    @if(parse_url($social['url'], PHP_URL_PATH) === '/media/brand/nasenyi-share-logo-a66aaae.png')
+        @php
+            $social = array_merge($social, ['url' => url('/media/brand/icon-512.png'), 'secureUrl' => secure_asset('media/brand/icon-512.png'), 'width' => 512, 'height' => 512, 'type' => 'image/png']);
+        @endphp
+    @endif
     <meta property="og:site_name" content="{{ $siteName }}">
     <meta property="og:type" content="{{ $kind }}">
     <meta property="og:title" content="{{ $siteTitle }}">
@@ -697,6 +702,18 @@
             .nas-community-overview .story-layout--topics > .story-columns > .story-column { grid-template-columns: minmax(0,1fr); grid-auto-rows: auto; }
         }
     </style>
+    <style>
+        @media (max-width: 720px) {
+            .site-header .menu-button { border: 0; box-shadow: none; min-width: 44px; min-height: 44px; }
+            .site-header .menu-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+            .nas-home-opening .nas-stat-row + * { margin-block-start: 1.5rem; }
+            .home-hero .hero-media { inline-size: calc(100% - 2rem); margin: .5rem auto 0; aspect-ratio: 4 / 3; border-radius: .8rem; }
+            .home-hero .hero-control-row:not([hidden]) { padding-inline: 1.25rem; flex-wrap: wrap; gap: .5rem; }
+            .home-hero .hero-dots { gap: clamp(.35rem, 1.6vw, .65rem); }
+            .home-hero .hero-arrows { gap: .4rem; }
+            .story-column, .hero-content { min-inline-size: 0; overflow-wrap: break-word; }
+        }
+    </style>
 </head>
 <body @if(request()->is('about-us', 'public/about-us')) data-story-page="about" @endif style="--post-image-ratio: {{ str_replace(':', ' / ', $blogImageRatio) }}; --post-image-fit: {{ $blogImageFit }}">
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -728,6 +745,18 @@
                         </div>
                     </details>
                 @endif
+                <details class="nav-dropdown" data-nav-dropdown>
+                    <summary>Accommodation <span aria-hidden="true">▾</span></summary>
+                    <div class="nav-links">
+                        <a href="{{ route('accommodation.home') }}">Overview</a>
+                        <a href="{{ route('accommodation.rooms') }}">Rooms and suites</a>
+                        @foreach(['airport-transfers'=>'Airport transfers','kosher-meals'=>'Kosher meals','packages'=>'Packages','gallery'=>'Gallery','policies'=>'Booking policies'] as $url => $label)
+                            <a href="{{ route('accommodation.page', $url) }}">{{ $label }}</a>
+                        @endforeach
+                        <a href="{{ route('accommodation.manage') }}">Manage my booking</a>
+                        <a href="{{ route('accommodation.booking') }}">Book your stay</a>
+                    </div>
+                </details>
                 <a href="{{ route('site.updates') }}/" @if(request()->is('updates')) aria-current="page" @endif>Updates</a>
                 <a href="{{ route('site.gallery') }}/" @if(request()->is('donation-history')) aria-current="page" @endif>Gallery</a>
                 <a href="{{ route('site.contact') }}/" @if(request()->is('contact-us')) aria-current="page" @endif>Contact</a>
@@ -748,7 +777,7 @@
                 <template id="nas-community-source">{!! \App\Support\StoryLayout::render($communityHome) !!}</template>
             @endif
         @endif
-        @unless(request()->routeIs('donations.*'))
+        @unless(request()->routeIs('donations.*', 'accommodation.*'))
             <x-pinned-cta
                 id="pinned-cta-support"
                 eyebrow="Keep the story going"
@@ -791,6 +820,7 @@
             <div>
                 <h2>Get involved</h2>
                 <div class="footer-links">
+                    <a href="{{ route('accommodation.home') }}">Accommodation</a>
                     <a href="{{ route('site.updates') }}/">Community updates</a>
                     <a href="{{ route('site.events') }}/">Events</a>
                     <a href="{{ route('site.gallery') }}/">Gallery</a>
@@ -1166,5 +1196,6 @@
             arrangeApprovedLayouts();
         }), { once: true });
     </script>
+    @include('site.partials.analytics-consent')
 </body>
 </html>

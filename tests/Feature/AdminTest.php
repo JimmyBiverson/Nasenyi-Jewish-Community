@@ -29,7 +29,17 @@ class AdminTest extends TestCase
         $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'password'])
             ->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($admin);
-        $this->get(route('admin.dashboard'))->assertOk()->assertSee('Verified donations');
+        $dashboard = $this->get(route('admin.dashboard'))->assertOk()->assertSee('Verified donations');
+        foreach ([
+            route('admin.analytics', ['period' => 30]),
+            route('admin.content.index', ['type' => 'post', 'state' => 'published']),
+            route('admin.content.index', ['type' => 'page', 'state' => 'published']),
+            route('admin.collections.index', 'events'),
+            route('admin.collections.index', 'gallery'),
+            route('admin.donations.index', ['status' => 'completed']),
+        ] as $destination) {
+            $dashboard->assertSee('class="dashboard-metric"  href="'.e($destination).'"', false);
+        }
         $this->post(route('admin.logout'))->assertRedirect(route('login'));
         $this->assertGuest();
     }
@@ -77,7 +87,7 @@ class AdminTest extends TestCase
         $this->assertNotNull($entry->refresh()->published_at);
         $this->assertSame($data['body'], $entry->body);
         $this->delete(route('admin.content.destroy', $entry))->assertRedirect();
-        $this->assertModelMissing($entry);
+        $this->assertSoftDeleted($entry);
     }
 
     public function test_editor_can_update_home_slides_and_home_cannot_be_deleted(): void
@@ -213,7 +223,7 @@ class AdminTest extends TestCase
             ->assertSee('<img src="'.$images['logo'].'"', false)
             ->assertSee('<meta property="og:image" content="'.url($images['social_image']).'">', false);
         $this->get(route('admin.dashboard'))->assertOk()
-            ->assertSee('<link rel="icon" href="'.$images['favicon'].'" type="image/png">', false);
+            ->assertSee('<link rel="icon" href="'.$images['logo'].'" type="image/png">', false);
 
         $post = ContentEntry::factory()->create(['type' => 'post', 'image' => '/media/article-featured.jpg']);
         ContentEntry::factory()->create(['type' => 'post', 'image' => null]);
@@ -239,6 +249,7 @@ class AdminTest extends TestCase
             ->assertSee('<link rel="icon" href="https://cdn.example.org/nasenyi.ico" type="image/x-icon">', false);
 
         $this->post(route('admin.logout'));
-        $this->get(route('login'))->assertOk()->assertSee('<link rel="icon" href="https://cdn.example.org/nasenyi.ico" type="image/x-icon">', false);
+        $this->get(route('login'))->assertOk()
+            ->assertSee('<link rel="icon" href="'.$images['logo'].'" type="image/png">', false);
     }
 }

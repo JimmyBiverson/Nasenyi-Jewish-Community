@@ -59,6 +59,87 @@
                 input.value = editor.innerHTML;
             }
         });
+        document.getElementById('insert-editor-block')?.addEventListener('click', () => {
+            if (!source.hidden) return;
+            const name = document.getElementById('editor-block').value;
+            const library = {{ \Illuminate\Support\Js::from($reusableBlocks ?? []) }};
+            if (name.startsWith('saved:')) {
+                const html = library[name.slice(6)];
+                if (!html) return;
+                editor.focus();
+                document.execCommand('insertHTML', false, html);
+                input.value = editor.innerHTML;
+                return;
+            }
+            const url = (label, link = false) => {
+                const value = window.prompt(label)?.trim();
+                return value && (/^https?:\/\//i.test(value) || /^\/(?!\/)/.test(value) || (link && value.startsWith('#'))) ? value : null;
+            };
+            const element = (tag, text, attrs = {}) => {
+                const node = document.createElement(tag);
+                if (text) node.textContent = text;
+                for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+                return node;
+            };
+            const image = () => {
+                const src = url('Image address');
+                return src && element('img', '', { src, alt: window.prompt('Describe the image') ?? '' });
+            };
+            let block;
+            switch (name) {
+                case 'image':
+                    block = image();
+                    break;
+                case 'gallery': {
+                    const images = [image(), image()].filter(Boolean);
+                    if (!images.length) return;
+                    block = element('div', '', { class: 'post-block-columns' });
+                    block.append(...images);
+                    break;
+                }
+                case 'video': {
+                    const src = url('Video file address');
+                    if (!src) return;
+                    block = element('video', '', { src, controls: '' });
+                    break;
+                }
+                case 'embed': {
+                    const src = url('HTTPS YouTube embed address');
+                    if (!src || !/^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/[\w-]+(?:\?.*)?$/i.test(src)) return;
+                    block = element('iframe', '', { src, title: 'YouTube video' });
+                    break;
+                }
+                case 'button': {
+                    const href = url('Button link address', true);
+                    if (!href) return;
+                    block = element('a', window.prompt('Button label') || 'Learn more', { href, class: 'button' });
+                    break;
+                }
+                case 'table': {
+                    block = element('table');
+                    const head = block.createTHead().insertRow();
+                    for (const text of ['Column one', 'Column two']) head.append(element('th', text, { scope: 'col' }));
+                    const row = block.createTBody().insertRow();
+                    row.insertCell().textContent = 'First value';
+                    row.insertCell().textContent = 'Second value';
+                    break;
+                }
+                case 'columns':
+                    block = element('div', '', { class: 'post-block-columns' });
+                    block.append(element('p', 'First column'), element('p', 'Second column'));
+                    break;
+                case 'callout':
+                    block = element('aside', '', { class: 'post-block-callout' });
+                    block.append(element('h2', 'Callout heading'), element('p', 'Callout text'));
+                    break;
+                default:
+                    block = element('p', 'Write your paragraph here.');
+            }
+            if (!block) return;
+            editor.focus();
+            document.execCommand('insertHTML', false, block.outerHTML);
+            input.value = editor.innerHTML;
+        });
         toggle.addEventListener('click', () => {
             if (source.hidden) {
                 previousSource = input.value;

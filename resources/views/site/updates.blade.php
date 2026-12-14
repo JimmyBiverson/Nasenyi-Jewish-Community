@@ -12,14 +12,7 @@
         @endif
         <div @class(['article-index' => $categories->count() > 1])>
             <div>
-                <div class="story-grid">
-                    @forelse($posts as $post)
-                        @include('site.partials.post-card')
-                    @empty
-                        <p>No updates found.</p>
-                    @endforelse
-                </div>
-                {{ $posts->links() }}
+                @include('site.partials.posts', ['block' => $postsBlock, 'instance' => 'updates-posts'])
             </div>
             @if($categories->count() > 1)
                 <nav class="article-filters" aria-label="Update categories">

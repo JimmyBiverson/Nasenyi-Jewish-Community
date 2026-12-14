@@ -1,10 +1,14 @@
-<x-site-layout title="Support Nasenyi" description="Make a donation to support the Nasenyi Abayudaya Jewish Community." image="/media/headers/donation.jpg">
-    @include('site.partials.page-header', ['heading' => 'Support Nasenyi', 'image' => '/media/headers/donation.jpg', 'subtitle' => 'Help sustain Jewish life, learning, and community care in Nasenyi.'])
+<x-site-layout title="Support Nasenyi" description="Make a donation to support the Nasenyi Abayudaya Jewish Community." :image="$headerImage">
+    @include('site.partials.page-header', ['heading' => 'Support Nasenyi', 'image' => $headerImage, 'subtitle' => 'Help sustain Jewish life, learning, and community care in Nasenyi.'])
 
     <section class="wrapper contact-layout" aria-label="Make a donation" data-reveal>
         <div class="prose">
             <h2>Give to the community</h2>
             <p>Your contribution supports the Nasenyi Abayudaya Jewish Community. Give where it is needed most or select a cause below.</p>
+            <figure>
+                <img src="/media/community/mayim-chayim-audience.webp" alt="Participants listening to a presentation at the Mayim Chayim symposium in Nasenyi" loading="lazy" decoding="async">
+                <figcaption>Learning together at the Mayim Chayim symposium in Nasenyi.</figcaption>
+            </figure>
 
             @if($causes->isNotEmpty())
                 <h3>Donation causes</h3>
@@ -55,7 +59,7 @@
                     <label class="field">Currency
                         <select name="currency" required>
                             @foreach($currencies as $currency)
-                                <option value="{{ $currency }}" @selected(old('currency', $currencies[0]) === $currency)>{{ $currency }}</option>
+                                <option value="{{ $currency }}" @selected(old('currency', in_array('USD', $currencies, true) ? 'USD' : $currencies[0]) === $currency)>{{ $currency }}</option>
                             @endforeach
                         </select>
                     </label>

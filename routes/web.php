@@ -2,14 +2,19 @@
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\VisitorTrackingController;
 use App\Support\ImageUpload;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 require __DIR__.'/admin.php';
 require __DIR__.'/donations.php';
+require __DIR__.'/accommodation.php';
+require __DIR__.'/admin-accommodation.php';
 
 Route::get('/', [SiteController::class, 'home'])->name('site.home');
+Route::post('/visitor-analytics', VisitorTrackingController::class)
+    ->middleware('throttle:60,1')->name('site.visitor-analytics');
 Route::get('/about', fn () => redirect()->to(url('about-us').'/', 301));
 Route::get('/updates', [SiteController::class, 'updates'])->name('site.updates');
 Route::get('/contact-us', [ContactController::class, 'show'])->name('site.contact');

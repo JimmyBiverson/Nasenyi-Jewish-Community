@@ -37,7 +37,7 @@ class ContentMediaController extends Controller
             'image_position_x' => $data['position_x'],
             'image_position_y' => $data['position_y'],
         ]);
-        if ($previousImage && $previousImage !== $content->image) {
+        if ($content->type !== 'post' && $previousImage && $previousImage !== $content->image) {
             ImageUpload::delete($previousImage);
         }
 
@@ -50,7 +50,7 @@ class ContentMediaController extends Controller
         $data = $this->validatedPhoto($request);
         $previousImage = $content->header_image;
         $content->update(['header_image' => $this->imagePath($request, $data)]);
-        if ($previousImage && $previousImage !== $content->header_image) {
+        if ($content->type !== 'post' && $previousImage && $previousImage !== $content->header_image) {
             ImageUpload::delete($previousImage);
         }
 
@@ -77,7 +77,7 @@ class ContentMediaController extends Controller
             $entry->update(['body_image_overrides' => $overrides]);
         });
 
-        if ($previousImage && $previousImage !== ($content->refresh()->body_image_overrides[$image]['image'] ?? null)) {
+        if ($content->type !== 'post' && $previousImage && $previousImage !== ($content->refresh()->body_image_overrides[$image]['image'] ?? null)) {
             ImageUpload::delete($previousImage);
         }
 

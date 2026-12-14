@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ContentEntry;
 use App\Models\Donation;
 use App\Models\DonationCause;
 use App\Services\PesapalClient;
 use App\Services\PesapalDonations;
+use App\Services\WebsiteAlerts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,8 @@ class DonationController extends Controller
         $selectedCause = $request->query('cause');
 
         return view('donations.show', [
+            'headerImage' => ContentEntry::published()->where('type', 'page')->where('slug', 'donation')->value('header_image')
+                ?: '/media/community/mayim-chayim-community.webp',
             'causes' => DonationCause::query()->where('is_active', true)->orderBy('title')->get(),
             'currencies' => $this->pesapal->currencies(),
             'available' => $this->pesapal->isConfigured(),
@@ -82,6 +86,8 @@ class DonationController extends Controller
 
             return $this->statusRedirect($donation);
         }
+
+        WebsiteAlerts::record('donation', $donation->id, 'submitted', 'Donation checkout started');
 
         try {
             $order = $this->pesapal->start($donation);
