@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -113,6 +114,40 @@ class AdminTest extends TestCase
             ->assertDontSee($settings['smtp_password']);
         $this->post($endpoint, array_replace($settings, ['smtp_host' => 'new.example.test', 'smtp_password' => '']))
             ->assertSessionHasErrors('smtp_password');
+    }
+
+    public function test_notification_polls_do_not_block_saving_and_testing_accommodation_email(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $endpoint = route('admin.settings.accommodation-mail');
+        $settings = [
+            'smtp_host' => 'smtp.example.test', 'smtp_port' => 587, 'smtp_encryption' => 'tls',
+            'smtp_username' => 'sender@example.test', 'smtp_from' => 'sender@example.test',
+            'smtp_password' => 'example-app-password', 'current_password' => 'password',
+        ];
+        $testMailer = Mail::mailer('array');
+        Mail::shouldReceive('build')->once()->withArgs(fn (array $config): bool => $config['transport'] === 'smtp'
+            && $config['require_tls'] && $config['host'] === $settings['smtp_host']
+            && $config['port'] === $settings['smtp_port'] && $config['password'] === $settings['smtp_password'])
+            ->andReturn($testMailer);
+
+        $this->get($endpoint)->assertRedirect(route('admin.settings.edit').'#accommodation-email');
+        for ($poll = 0; $poll < 7; $poll++) {
+            $this->getJson(route('admin.notifications.pulse'))->assertOk();
+        }
+
+        $this->post($endpoint, $settings + ['smtp_test' => '1'])->assertRedirect(route('admin.settings.edit'))
+            ->assertSessionHas('status', 'Settings saved. The SMTP server accepted the test email. Check the sender inbox or spam folder.');
+        $messages = $testMailer->getSymfonyTransport()->messages();
+        self::assertCount(1, $messages);
+        self::assertSame($settings['smtp_from'], $messages->first()->getOriginalMessage()->getTo()[0]->getAddress());
+
+        for ($submission = 0; $submission < 5; $submission++) {
+            $this->post($endpoint, $settings)->assertRedirect(route('admin.settings.edit'))->assertSessionHasNoErrors();
+        }
+        $this->post($endpoint, $settings + ['smtp_test' => '1'])->assertStatus(303)->assertHeader('Retry-After')
+            ->assertRedirect(route('admin.settings.edit'))->assertSessionHasErrors('smtp')
+            ->assertSessionMissing('_old_input.smtp_password');
     }
 
     public function test_editor_can_update_home_slides_and_home_cannot_be_deleted(): void

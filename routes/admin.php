@@ -59,7 +59,7 @@ Route::prefix('admin')->group(function (): void {
             Route::get('notifications', [StaffToolsController::class, 'notifications'])->name('notifications');
             Route::post('notifications/read', [StaffToolsController::class, 'markRead'])->name('notifications.read');
             Route::post('notifications/{alert}/retry-email', [StaffToolsController::class, 'retryEmail'])->whereNumber('alert')->middleware('throttle:10,1')->name('notifications.retry-email');
-            Route::get('notifications/pulse', [StaffToolsController::class, 'pulse'])->middleware('throttle:120,1')->name('notifications.pulse');
+            Route::get('notifications/pulse', [StaffToolsController::class, 'pulse'])->middleware('throttle:120,1,admin-notifications-pulse')->name('notifications.pulse');
             Route::get('activity', [StaffToolsController::class, 'activity'])->name('activity');
             Route::get('donations', [DonationReportController::class, 'index'])->name('donations.index');
             Route::get('donations/{donation}', [DonationReportController::class, 'show'])->name('donations.show');
@@ -73,7 +73,8 @@ Route::prefix('admin')->group(function (): void {
             Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
             Route::post('settings/pesapal', [SettingsController::class, 'payments'])->middleware('throttle:6,1')->name('settings.payments');
-            Route::post('settings/accommodation-mail', [SettingsController::class, 'accommodationMail'])->middleware('throttle:6,1')->name('settings.accommodation-mail');
+            Route::get('settings/accommodation-mail', static fn () => redirect()->to(route('admin.settings.edit').'#accommodation-email'));
+            Route::post('settings/accommodation-mail', [SettingsController::class, 'accommodationMail'])->middleware('throttle:admin-accommodation-mail')->name('settings.accommodation-mail');
             Route::resource('users', UserController::class)->except('show');
         });
     });
