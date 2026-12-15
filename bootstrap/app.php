@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['pesapal_key', 'pesapal_secret']);
+        $exceptions->dontFlash(['pesapal_key', 'pesapal_secret', 'smtp_password']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

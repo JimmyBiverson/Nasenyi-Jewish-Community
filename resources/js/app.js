@@ -122,6 +122,15 @@ for (const section of document.querySelectorAll('.story-body > .story-section'))
 }
 
 for (const section of document.querySelectorAll('.home-story .story-layout--faith')) {
+    const media = section.querySelector(':scope > .story-columns > .story-column:has(> figure)');
+    const copy = section.querySelector(':scope > .story-columns > .story-column:has(> h2)');
+    if (media && copy && media !== copy && !media.classList.contains('story-faith-media')) {
+        media.classList.add('story-faith-media');
+        copy.classList.add('story-faith-copy');
+        media.before(copy);
+        const savedVideo = copy.querySelector('.story-video');
+        if (savedVideo) media.append(savedVideo);
+    }
     if (section.querySelector('iframe')) continue;
 
     const link = section.querySelector('a[href*="youtube.com/watch"], a[href*="youtu.be/"]');
@@ -144,7 +153,8 @@ for (const section of document.querySelectorAll('.home-story .story-layout--fait
     const play = motionPreference.matches ? '0' : '1';
     player.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=${play}&mute=1&playsinline=1&loop=1&playlist=${videoId}`;
     preview.append(player);
-    paragraph.after(preview);
+    if (media?.classList.contains('story-faith-media')) media.append(preview);
+    else paragraph.after(preview);
 }
 
 if (!motionPreference.matches && 'IntersectionObserver' in window) {

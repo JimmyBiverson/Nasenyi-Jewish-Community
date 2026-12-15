@@ -7,6 +7,7 @@ use App\Mail\ContactFormMessage;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\AccommodationBooking;
+use App\Services\AccommodationDocument;
 use App\Services\AccommodationPayments;
 use App\Services\AccommodationPolicy;
 use App\Services\WebsiteAlerts;
@@ -218,6 +219,60 @@ class AccommodationTest extends TestCase
         $this->assertDatabaseHas('accommodation_orders', ['id' => $orders[1], 'driver_id' => null, 'vehicle_id' => null]);
     }
 
+    public function test_guests_receive_signed_tickets_for_confirmed_stays_meals_and_both_transfer_legs(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 12:00', AccommodationBooking::ZONE));
+        $this->settings(['notice_email' => true, 'pay_on_arrival' => true]);
+        $stay = $this->stay($this->room(), ['rooms' => 1, 'check_in' => '2026-12-15', 'check_out' => '2026-12-17']);
+        $meal = $this->item('meal', ['capacity' => 8, 'prices' => ['USD' => 1200]]);
+        $transfer = $this->item('transfer', ['capacity' => 4, 'luggage' => 4, 'concurrent' => 1, 'prices' => ['USD' => 5000]]);
+        $booking = app(AccommodationBooking::class)->reserve($stay, $this->guest(), [
+            'meal_id' => $meal, 'transfer_id' => $transfer, 'direction' => 'return',
+            'transfer_time' => '12:00', 'return_date' => $stay['check_out'], 'return_time' => '11:00', 'flight' => 'QA 481',
+        ], (string) Str::uuid(), [], offline: true);
+        $orders = DB::table('accommodation_orders')->where('booking_id', $booking->id)->orderBy('id')->get();
+        self::assertCount(4, $orders);
+        $legs = $orders->where('kind', 'transfer')->values();
+        $stayTicket = AccommodationDocument::ticketLink($booking);
+        $transferTicket = AccommodationDocument::ticketLink($booking, $legs[0]->id);
+        $this->get($stayTicket)->assertNotFound();
+        $this->get($transferTicket)->assertNotFound();
+        $this->get(route('accommodation.ticket', ['ticket' => $legs[0]->id, 'reference' => $booking->reference]))->assertForbidden();
+
+        app(AccommodationPayments::class)->record($booking->id, [
+            'amount' => number_format($booking->deposit_minor / 100, 2, '.', ''), 'method' => 'cash', 'reference' => 'QA ticket deposit',
+        ]);
+        $this->get($stayTicket)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertSee('Accommodation ticket');
+        $this->get($transferTicket)->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        foreach ($orders as $order) {
+            $this->patch(route('admin.accommodation.order', $order->id), ['status' => 'confirmed'])->assertSessionHasNoErrors();
+            $this->get(AccommodationDocument::ticketLink($booking, $order->id))
+                ->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertSee($order->kind === 'transfer' ? 'Airport transfer ticket' : 'Meal ticket');
+        }
+        $this->get($transferTicket)->assertSee('12:00 PM')->assertSee('QA 481');
+        $this->get(AccommodationDocument::ticketLink($booking, $legs[1]->id))->assertSee('Drop Off')->assertSee('11:00 AM');
+        $this->get(AccommodationBooking::link($booking))->assertOk()->assertSee('Download your tickets');
+        $this->post(route('accommodation.enquiry.store', ['kind' => 'package', 'selection' => 'custom-journey']), $this->guest() + [
+            'arrival' => $stay['check_in'], 'guests' => 2, 'duration' => 3,
+        ])->assertSessionHasNoErrors()->assertSessionHas('status');
+
+        $emails = Mail::mailer()->getSymfonyTransport()->messages()->map(fn ($message) => $message->getOriginalMessage())
+            ->filter(fn ($email) => collect($email->getTo())->contains(fn ($address) => $address->getAddress() === $this->guest()['email']))
+            ->map(fn ($email) => $email->getTextBody());
+        self::assertTrue($emails->contains(fn ($body) => str_contains($body, 'Amount required to confirm')));
+        self::assertTrue($emails->contains(fn ($body) => str_contains($body, 'Accommodation ticket:')));
+        self::assertTrue($emails->contains(fn ($body) => str_contains($body, 'Scheduled time: 12:00 PM EAT') && str_contains($body, 'Service ticket:')));
+        self::assertTrue($emails->contains(fn ($body) => str_contains($body, 'Meals reserved: 2') && str_contains($body, 'Service ticket:')));
+        self::assertTrue($emails->contains(fn ($body) => str_contains($body, 'The reservations team will contact you about availability and pricing.')));
+
+        $this->patch(route('admin.accommodation.order', $legs[0]->id), ['status' => 'cancelled'])->assertSessionHasNoErrors();
+        $this->get($transferTicket)->assertNotFound();
+        $this->get(AccommodationDocument::ticketLink($booking, $legs[1]->id))->assertOk();
+        $this->travel(8)->days();
+        $this->get($stayTicket)->assertForbidden();
+    }
+
     public function test_retention_removes_guest_data_only_from_old_unpaid_reservations_without_transactions(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 11)->startOfDay());
@@ -254,6 +309,9 @@ class AccommodationTest extends TestCase
 
         $data = ['name' => 'Journey Guest', 'email' => 'journey@example.test', 'arrival' => now('Africa/Kampala')->addWeek()->toDateString(), 'guests' => 2, 'duration' => 7];
         $route = route('accommodation.enquiry.store', ['kind' => 'package', 'selection' => 'custom-journey']);
+        foreach (range(1, 6) as $attempt) {
+            $this->post(route('accommodation.advance'), ['step' => 1])->assertSessionHasErrors('kind');
+        }
         $this->post($route, $data + ['services' => ['Unknown option']])->assertSessionHasErrors('services.0');
         $this->post($route, $data + ['services' => ['Accommodation', 'Breakfast']])->assertSessionHasNoErrors()->assertSessionHas('status');
         $this->assertDatabaseHas('contact_messages', ['email' => 'journey@example.test']);

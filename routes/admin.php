@@ -73,6 +73,7 @@ Route::prefix('admin')->group(function (): void {
             Route::get('settings', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::patch('settings', [SettingsController::class, 'update'])->name('settings.update');
             Route::post('settings/pesapal', [SettingsController::class, 'payments'])->middleware('throttle:6,1')->name('settings.payments');
+            Route::post('settings/accommodation-mail', [SettingsController::class, 'accommodationMail'])->middleware('throttle:6,1')->name('settings.accommodation-mail');
             Route::resource('users', UserController::class)->except('show');
         });
     });

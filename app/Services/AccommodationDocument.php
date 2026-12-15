@@ -3,12 +3,92 @@
 namespace App\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use stdClass;
 
 class AccommodationDocument
 {
+    public static function canIssueTickets(stdClass $booking): bool
+    {
+        return in_array($booking->status, ['confirmed', 'checked_in', 'checked_out', 'completed'], true);
+    }
+
+    public function orders(stdClass $booking): Builder
+    {
+        return DB::table('accommodation_orders as service')
+            ->join('accommodation_catalog as item', 'item.id', '=', 'service.item_id')
+            ->where('service.booking_id', $booking->id)
+            ->whereIn('service.kind', ['meal', 'transfer'])
+            ->select('service.*', 'item.name')
+            ->orderBy('service.service_date')->orderBy('service.slot_start')->orderBy('service.id');
+    }
+
+    public function tickets(stdClass $booking): Collection
+    {
+        if (! self::canIssueTickets($booking)) {
+            return collect();
+        }
+
+        return $this->orders($booking)->whereNotIn('service.status', ['requested', 'cancelled'])->get();
+    }
+
+    public static function ticketLink(stdClass $booking, ?int $order = null): string
+    {
+        return URL::temporarySignedRoute('accommodation.ticket', now()->addDays(7),
+            ['reference' => $booking->reference, 'ticket' => $order ?? 'stay'], absolute: false);
+    }
+
+    public function serviceDetails(stdClass $order): array
+    {
+        $lines = ['Service: '.$order->name, 'Date: '.$order->service_date.' (EAT)'];
+        if ($order->kind === 'meal') {
+            return [...$lines, 'Meals reserved: '.$order->quantity];
+        }
+
+        if ($order->slot_start) {
+            $lines[] = 'Scheduled time: '.CarbonImmutable::parse($order->slot_start, 'UTC')
+                ->setTimezone(AccommodationBooking::ZONE)->format('g:i A').' EAT';
+        }
+        $details = $order->details ? AccommodationBooking::decode(Crypt::decryptString($order->details)) : [];
+        foreach (['direction' => 'Journey', 'flight' => 'Flight', 'pickup' => 'Pickup', 'destination' => 'Destination'] as $key => $label) {
+            if (filled($details[$key] ?? null)) {
+                $lines[] = "{$label}: ".($key === 'direction' ? Str::headline($details[$key]) : $details[$key]);
+            }
+        }
+
+        return $lines;
+    }
+
+    public function ticket(stdClass $booking, string $ticket): Response
+    {
+        abort_unless(self::canIssueTickets($booking), 404);
+
+        if ($ticket === 'stay') {
+            abort_unless($booking->check_in && $booking->check_out, 404);
+            $quote = AccommodationBooking::decode($booking->quote);
+            $title = 'Accommodation ticket';
+            $details = ['Room: '.($quote['room_name'] ?? 'Accommodation'),
+                'Check-in: '.$booking->check_in.' '.($quote['check_in_time'] ?? '14:00').' EAT',
+                'Check-out: '.$booking->check_out.' '.($quote['check_out_time'] ?? '11:00').' EAT'];
+        } else {
+            $order = $this->orders($booking)->where('service.id', $ticket)
+                ->whereNotIn('service.status', ['requested', 'cancelled'])->firstOrFail();
+            $title = $order->kind === 'transfer' ? 'Airport transfer ticket' : 'Meal ticket';
+            $details = $this->serviceDetails($order);
+        }
+
+        $lines = ['Nasenyi Jewish Community', $title, '', 'Reservation: '.$booking->reference,
+            'Guest: '.AccommodationBooking::guest($booking)['name'], ...$details];
+
+        return $this->attachment($this->pdf($lines), 'application/pdf', $booking->reference.'-ticket-'.$ticket.'.pdf');
+    }
+
     public function download(stdClass $booking, string $type): Response
     {
         if ($type === 'calendar') {

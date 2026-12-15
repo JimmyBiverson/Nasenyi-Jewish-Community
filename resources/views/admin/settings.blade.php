@@ -68,6 +68,30 @@
             <button type="submit" class="ghost" name="pesapal_register" value="1">Save and register notification URL</button>
         </div>
     </form>
+    <form id="accommodation-email" class="panel" action="{{ route('admin.settings.accommodation-mail') }}" method="post" autocomplete="off">
+        @csrf
+        <h2>Accommodation email</h2>
+        <p>{{ $accommodationMail['has_password'] ? 'An app password is saved. Leave the field blank to keep it for this SMTP account.' : 'Email currently uses the server mail settings. Enter your email provider’s SMTP details to use this account for accommodation messages.' }}</p>
+        <div class="form-grid">
+            <div class="field"><label for="smtp_host">SMTP server</label><input id="smtp_host" name="smtp_host" value="{{ old('smtp_host', $accommodationMail['smtp_host'] ?? '') }}" required></div>
+            <div class="field"><label for="smtp_port">SMTP port</label><input id="smtp_port" name="smtp_port" type="number" min="1" max="65535" value="{{ old('smtp_port', $accommodationMail['smtp_port'] ?? 587) }}" required></div>
+            <div class="field">
+                <label for="smtp_encryption">Encryption</label>
+                <select id="smtp_encryption" name="smtp_encryption">
+                    <option value="tls" @selected(old('smtp_encryption', $accommodationMail['smtp_encryption'] ?? 'tls') === 'tls')>STARTTLS</option>
+                    <option value="ssl" @selected(old('smtp_encryption', $accommodationMail['smtp_encryption'] ?? '') === 'ssl')>SSL/TLS</option>
+                </select>
+            </div>
+            <div class="field"><label for="smtp_username">SMTP username</label><input id="smtp_username" name="smtp_username" value="{{ old('smtp_username', $accommodationMail['smtp_username'] ?? '') }}" required></div>
+            <div class="field"><label for="smtp_from">Sender email</label><input id="smtp_from" name="smtp_from" type="email" value="{{ old('smtp_from', $accommodationMail['smtp_from'] ?? 'info@nasenyijewishcommunity.or.ug') }}" required></div>
+            <div class="field"><label for="smtp_password">App password</label><input id="smtp_password" name="smtp_password" type="password" autocomplete="new-password" maxlength="255" @required(! $accommodationMail['has_password'])></div>
+            <div class="field"><label for="smtp_current_password">Confirm your admin password</label><input id="smtp_current_password" name="current_password" type="password" autocomplete="current-password" required></div>
+        </div>
+        <div class="actions">
+            <button type="submit">Save accommodation email</button>
+            <button type="submit" class="ghost" name="smtp_test" value="1">Save and send test to sender inbox</button>
+        </div>
+    </form>
 @endsection
 
 @push('scripts')

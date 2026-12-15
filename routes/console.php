@@ -58,7 +58,7 @@ Schedule::call(function (): void {
         DB::table('accommodation_bookings')->whereIn('status', ['confirmed', 'checked_in'])->where($field, $today)
             ->select('id')->lazyById(100)->each(fn ($row) => $service->notice($row->id, $event, $today));
     }
-    $service->activeOrders()->where('service.service_date', $today)
+    $service->activeOrders()->where('service.service_date', $today)->where('service.status', '!=', 'requested')
         ->whereIn('booking.status', ['confirmed', 'checked_in'])->orderBy('service.id')
         ->get(['service.id', 'service.booking_id', 'service.kind'])->each(
             fn ($row) => $service->notice($row->booking_id, $row->kind.'_reminder', (string) $row->id)

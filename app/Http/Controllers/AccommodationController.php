@@ -275,7 +275,7 @@ class AccommodationController
         return redirect()->to(AccommodationBooking::link($booking));
     }
 
-    public function confirmation(Request $request): Response
+    public function confirmation(Request $request, AccommodationDocument $documents): Response
     {
         $this->bookings->expire();
         $booking = $this->signedBooking($request);
@@ -284,6 +284,7 @@ class AccommodationController
             'booking' => $booking, 'details' => AccommodationBooking::guest($booking),
             'quote' => AccommodationBooking::decode($booking->quote), 'online' => $this->payments->available($booking->currency),
             'settings' => AccommodationBooking::settings(),
+            'tickets' => $documents->tickets($booking),
             'addOns' => collect(['meal', 'transfer'])->mapWithKeys(fn ($kind) => [$kind => $this->bookings->catalog($kind)->orderBy('name')->get(['id', 'name', 'data'])]),
         ]);
     }
@@ -415,6 +416,11 @@ class AccommodationController
         }
 
         return $documents->download($booking, $document);
+    }
+
+    public function ticket(Request $request, string $ticket, AccommodationDocument $documents): Response
+    {
+        return $documents->ticket($this->signedBooking($request), $ticket);
     }
 
     private function signedBooking(Request $request): stdClass

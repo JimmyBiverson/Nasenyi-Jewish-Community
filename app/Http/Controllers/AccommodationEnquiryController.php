@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendAccommodationEnquiryAcknowledgement;
 use App\Models\ContactMessage;
 use App\Services\AccommodationBooking;
 use App\Services\HospitalityPresentation;
@@ -11,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class AccommodationEnquiryController extends Controller
 {
@@ -58,6 +60,11 @@ class AccommodationEnquiryController extends Controller
 
         $message = ContactMessage::create(['name' => $data['name'], 'email' => $data['email'], 'message' => implode("\n", $lines)]);
         WebsiteAlerts::record('quotation', $message->id, 'submitted', 'New quotation · '.$topic);
+        try {
+            SendAccommodationEnquiryAcknowledgement::dispatch($message->id, $topic);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return to_route('accommodation.enquiry.show', compact('kind', 'selection'))
             ->with('status', 'Your request was received. The team will contact you to discuss availability and pricing.');

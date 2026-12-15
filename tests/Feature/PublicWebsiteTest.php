@@ -10,6 +10,7 @@ use App\Models\SiteSetting;
 use App\Support\ContentHtml;
 use Database\Seeders\MayimChayimReleaseSeeder;
 use Database\Seeders\NasenyiContentSeeder;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -74,6 +75,10 @@ class PublicWebsiteTest extends TestCase
             ->assertSee('Watch video')
             ->assertSee('Years of Jewish Presence')
             ->assertSee('3.5+');
+        $page = HTMLDocument::createFromString($home->getContent(), LIBXML_NOERROR, 'UTF-8');
+        self::assertNotNull($page->querySelector('.story-layout--faith .story-faith-copy > h2'));
+        self::assertNotNull($page->querySelector('.story-layout--faith .story-faith-media > figure'));
+        self::assertNotNull($page->querySelector('.story-layout--faith .story-faith-media > .story-video > iframe'));
 
         $this->get('/about-us/')->assertOk()
             ->assertSeeInOrder(['1919', 'Mishael Birogi', 'Jacob Mwosuko', 'Donation of Land for the Nasenyi Synagogue'])

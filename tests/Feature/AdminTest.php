@@ -12,6 +12,7 @@ use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -88,6 +89,30 @@ class AdminTest extends TestCase
         $this->assertSame($data['body'], $entry->body);
         $this->delete(route('admin.content.destroy', $entry))->assertRedirect();
         $this->assertSoftDeleted($entry);
+    }
+
+    public function test_only_admins_can_save_accommodation_smtp_credentials_and_the_password_stays_private(): void
+    {
+        $endpoint = route('admin.settings.accommodation-mail');
+        $settings = [
+            'smtp_host' => 'smtp.example.test', 'smtp_port' => 587, 'smtp_encryption' => 'tls',
+            'smtp_username' => 'sender@example.test', 'smtp_from' => 'sender@example.test',
+            'smtp_password' => 'example-app-password', 'current_password' => 'password',
+        ];
+
+        $this->actingAs(User::factory()->create(['role' => 'editor']))->post($endpoint, $settings)->assertForbidden();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post($endpoint, array_replace($settings, ['current_password' => 'incorrect']))
+            ->assertSessionHasErrors('current_password')->assertSessionMissing('_old_input.smtp_password');
+        $this->post($endpoint, $settings)->assertRedirect(route('admin.settings.edit'))->assertSessionHasNoErrors();
+
+        $encrypted = SiteSetting::query()->where('key', 'integration.accommodation.smtp')->value('value');
+        self::assertStringNotContainsString($settings['smtp_password'], $encrypted);
+        self::assertSame($settings['smtp_password'], json_decode(Crypt::decryptString($encrypted), true)['smtp_password']);
+        $this->get(route('admin.settings.edit'))->assertOk()->assertSee('An app password is saved.')
+            ->assertDontSee($settings['smtp_password']);
+        $this->post($endpoint, array_replace($settings, ['smtp_host' => 'new.example.test', 'smtp_password' => '']))
+            ->assertSessionHasErrors('smtp_password');
     }
 
     public function test_editor_can_update_home_slides_and_home_cannot_be_deleted(): void

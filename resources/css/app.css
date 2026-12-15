@@ -1104,7 +1104,7 @@ main::before {
 .home-story { padding-block: clamp(3.4rem, 8vw, 7.5rem); }
 .home-story > :where(.story-section, .pillars-group) { margin-block: 0 clamp(3.9rem, 9vw, 8.1rem); }
 .home-story > :last-child { margin-bottom: 0; }
-.home-story :is(.story-layout--opening, .story-layout--profile, .story-layout--faith) > .story-columns { gap: clamp(1.7rem, 6vw, 6.2rem); }
+.home-story :is(.story-layout--opening, .story-layout--profile) > .story-columns { gap: clamp(1.7rem, 6vw, 6.2rem); }
 .home-story .story-layout--opening h2,
 .home-story .story-layout--profile .story-column > h2:first-child,
 .home-story .story-layout--topics > .story-columns > .story-column > h2:first-child {
@@ -1128,25 +1128,46 @@ main::before {
     letter-spacing: -.055em;
     max-width: 16ch;
 }
-.home-story :is(.story-layout--opening, .story-layout--profile, .story-layout--faith) > .story-columns {
+.home-story :is(.story-layout--opening, .story-layout--profile) > .story-columns {
     align-items: stretch;
 }
-.home-story :is(.story-layout--opening, .story-layout--profile, .story-layout--faith) .story-column:has(> figure) {
+.home-story :is(.story-layout--opening, .story-layout--profile) .story-column:has(> figure) {
     display: flex;
     flex-direction: column;
 }
-.home-story :is(.story-layout--opening, .story-layout--profile, .story-layout--faith) .story-column > figure {
+.home-story :is(.story-layout--opening, .story-layout--profile) .story-column > figure {
     display: flex;
     flex: 1;
     min-height: 0;
 }
-.home-story :is(.story-layout--opening, .story-layout--profile, .story-layout--faith) .story-column > figure img {
+.home-story :is(.story-layout--opening, .story-layout--profile) .story-column > figure img {
     width: 100%;
     height: 100%;
     min-height: 24rem;
     object-fit: cover;
 }
 .home-story .story-layout--opening figure { border-radius: 1.3rem; overflow: hidden; }
+.home-story .story-layout--faith > .story-columns:has(> .story-faith-media) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 4.5rem);
+    align-items: center;
+}
+.home-story .story-faith-copy { max-inline-size: 57ch; }
+.home-story .story-faith-media {
+    display: grid;
+    gap: .9rem;
+    min-inline-size: 0;
+}
+.home-story .story-faith-media > :is(figure, .story-video) {
+    margin: 0;
+    border-radius: 1rem;
+    overflow: hidden;
+}
+@media (min-width: 850px) {
+    .home-story .story-layout--faith > .story-columns:has(> .story-faith-media) {
+        grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    }
+}
 .home-story .story-layout--opening figure img { aspect-ratio: auto; }
 .home-story .story-stat {
     min-width: 6.7rem;

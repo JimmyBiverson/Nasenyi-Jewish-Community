@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\SiteSetting;
+use App\Services\AccommodationMail;
 use App\Services\PesapalClient;
 use App\Support\ContentHtml;
 use App\Support\ImageUpload;
@@ -11,6 +12,7 @@ use App\Support\SiteBranding;
 use App\Support\StoryMedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -20,7 +22,7 @@ class SettingsController extends Controller
 {
     private const IMAGE_KEYS = ['logo', 'favicon', 'social_image', 'inner_header_image'];
 
-    public function edit(PesapalClient $pesapal): View
+    public function edit(PesapalClient $pesapal, AccommodationMail $mail): View
     {
         return view('admin.settings', [
             'details' => SiteBranding::settings(),
@@ -29,6 +31,7 @@ class SettingsController extends Controller
             'imageDefaults' => SiteBranding::DEFAULTS,
             'imageLimit' => StoryMedia::uploadLimit(),
             'payments' => $pesapal->adminStatus(),
+            'accommodationMail' => $mail->adminStatus(),
         ]);
     }
 
@@ -126,6 +129,40 @@ class SettingsController extends Controller
         }
 
         return to_route('admin.settings.edit')->with('status', 'Pesapal settings saved.');
+    }
+
+    public function accommodationMail(Request $request, AccommodationMail $mail): RedirectResponse
+    {
+        $settings = $mail->adminStatus();
+        $changedAccount = ! $settings['has_password'] || $request->input('smtp_host') !== ($settings['smtp_host'] ?? null)
+            || $request->input('smtp_username') !== ($settings['smtp_username'] ?? null);
+        $data = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'smtp_host' => ['required', 'string', 'max:253', 'regex:/\A[a-z0-9]+(?:[a-z0-9.-]*[a-z0-9])?\z/i'],
+            'smtp_port' => ['required', 'integer', 'between:1,65535'],
+            'smtp_encryption' => ['required', 'in:tls,ssl'],
+            'smtp_username' => ['required', 'string', 'max:255'],
+            'smtp_from' => ['required', 'email', 'max:254'],
+            'smtp_password' => [$changedAccount ? 'required' : 'nullable', 'string', 'max:255'],
+            'smtp_test' => ['sometimes', 'boolean'],
+        ]);
+
+        $mail->save(array_intersect_key($data, array_flip([
+            'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_from', 'smtp_password',
+        ])));
+
+        if ($request->boolean('smtp_test')) {
+            try {
+                $mail->mailer()->raw('Nasenyi Accommodation sent this test using the saved SMTP settings.',
+                    fn (Message $message) => $message->to($data['smtp_from'])->subject('Nasenyi Accommodation email test'));
+            } catch (Throwable) {
+                return back()->withErrors(['smtp' => 'Settings saved. The test email failed. Check the SMTP server, encryption, sender and app password.']);
+            }
+
+            return to_route('admin.settings.edit')->with('status', 'Settings saved. The SMTP server accepted the test email. Check the sender inbox or spam folder.');
+        }
+
+        return to_route('admin.settings.edit')->with('status', 'Accommodation email settings saved.');
     }
 
     /** @return array<string, array{label: string, type: string, rules: list<string>, optional?: bool, default?: string, options?: array<string, string>}> */

@@ -1,5 +1,5 @@
 @php
-    $confirmed = in_array($booking->status,['confirmed','checked_in','checked_out','completed'],true);
+    $confirmed = \App\Services\AccommodationDocument::canIssueTickets($booking);
     $active = in_array($booking->status,\App\Services\AccommodationBooking::ACTIVE,true);
     $balance = max(0,$booking->total_minor-$booking->paid_minor);
     $doc = fn ($type) => \Illuminate\Support\Facades\URL::temporarySignedRoute('accommodation.document',now()->addHour(),['document'=>$type,'reference'=>$booking->reference],absolute:false);
@@ -29,6 +29,17 @@
                 </section>
                 <section class="ac-panel"><h2>Rooms and services</h2>@include('accommodation.breakdown')
                     @foreach($quote['services'] as $service)<p>{{ $service['date'] }} · {{ $service['name'] }} @if(isset($service['direction'])) · {{ \Illuminate\Support\Str::headline($service['direction']) }} @endif</p>@endforeach
+                    @if(($confirmed && $booking->check_in) || $tickets->isNotEmpty())
+                        <h3>Download your tickets</h3>
+                        <ul>
+                            @if($confirmed && $booking->check_in)
+                                <li><a href="{{ \App\Services\AccommodationDocument::ticketLink($booking) }}">Accommodation ticket (PDF)</a></li>
+                            @endif
+                            @foreach($tickets as $ticket)
+                                <li><a href="{{ \App\Services\AccommodationDocument::ticketLink($booking, $ticket->id) }}">{{ $ticket->name }} · {{ $ticket->service_date }}@if($ticket->slot_start) · {{ \Carbon\CarbonImmutable::parse($ticket->slot_start, 'UTC')->setTimezone(\App\Services\AccommodationBooking::ZONE)->format('g:i A') }} EAT @endif (PDF)</a></li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </section>
                 @if($confirmed && $active && $booking->kind==='room' && $addOns->flatten()->isNotEmpty())
                     <section class="ac-panel"><h2>Add meals or a transfer</h2>

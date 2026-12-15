@@ -38,6 +38,7 @@ class StoryLayout
             }
             if ($layout === 'faith') {
                 self::addFaithVideo($document, $section);
+                self::alignFaithMedia($section);
             }
             if ($layout === 'illustrated') {
                 self::makePhotoSpread($document, $section->firstElementChild);
@@ -151,6 +152,36 @@ class StoryLayout
         $frame->setAttribute('allowfullscreen', 'allowfullscreen');
         $video->append($frame);
         $paragraph->after($video);
+    }
+
+    private static function alignFaithMedia(Element $section): void
+    {
+        $columns = self::childrenWithClass($section, 'story-columns')[0] ?? null;
+        if ($columns === null) {
+            return;
+        }
+
+        $media = null;
+        $copy = null;
+        foreach (self::childrenWithClass($columns, 'story-column') as $column) {
+            if ($column->firstElementChild?->localName === 'figure') {
+                $media = $column;
+            }
+            if ($column->firstElementChild?->localName === 'h2') {
+                $copy = $column;
+            }
+        }
+        if ($media === null || $copy === null || $media === $copy) {
+            return;
+        }
+
+        $media->classList->add('story-faith-media');
+        $copy->classList->add('story-faith-copy');
+        $media->before($copy);
+        $video = $copy->querySelector('.story-video');
+        if ($video !== null) {
+            $media->append($video);
+        }
     }
 
     private static function makePhotoSpread(HTMLDocument $document, Element $figure): void
