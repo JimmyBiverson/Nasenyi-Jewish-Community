@@ -27,8 +27,8 @@
                 @endforelse
                 <div class="ac-pagination">{{ $rooms->links() }}</div>
             </div>
-            <aside class="ac-aside"><div class="ac-panel"><h3>Our location</h3><p>Nasenyi Jewish Community, Uganda</p><a href="{{ route('accommodation.page','contact') }}">Contact and directions</a></div>
-            <div class="ac-panel"><h3>Need help choosing a room?</h3><a class="ac-button ac-gold" href="{{ route('accommodation.page','contact') }}">Contact the team</a></div>
+            <aside class="ac-aside"><div class="ac-panel"><h3>Our location</h3><p>Nasenyi Jewish Community, Uganda</p><a href="{{ route('accommodation.contact') }}">Contact and directions</a></div>
+            <div class="ac-panel"><h3>Need help choosing a room?</h3><a class="ac-button ac-gold" href="{{ route('accommodation.contact') }}">Contact the team</a></div>
             <div class="ac-panel"><h3>Before booking</h3><p><a href="{{ route('accommodation.page','policies') }}">Booking policies</a></p><p><a href="{{ route('accommodation.page','faqs') }}">Frequently asked questions</a></p></div></aside>
         </div>
     </div>

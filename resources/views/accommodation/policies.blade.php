@@ -56,7 +56,7 @@
                     @foreach(['cancellation'=>'Request Cancellation', 'refund'=>'Request Refund', 'amendment'=>'Modify Reservation'] as $intent => $label)
                         <a class="ac-button ac-light" href="{{ route('accommodation.manage', ['intent'=>$intent]) }}">{{ $label }}</a>
                     @endforeach
-                    <a class="ac-button" href="{{ route('accommodation.page','contact') }}">Contact Reservations</a>
+                    <a class="ac-button" href="{{ route('accommodation.contact') }}">Contact Reservations</a>
                 </section>
             </aside>
         </div>

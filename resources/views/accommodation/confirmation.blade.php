@@ -82,7 +82,7 @@
                             <button class="ac-button ac-gold">Continue to Pesapal</button>
                         </form>
                     @endif
-                    <a href="{{ route('accommodation.page','contact') }}">Contact support</a>
+                    <a href="{{ route('accommodation.contact') }}">Contact support</a>
                 </div></section>
                 <section class="ac-panel ac-flow"><h2>Booking policies</h2>
                     @if(isset($details['terms_snapshot']))<a href="{{ $doc('terms') }}" download>Download the terms you accepted</a>@endif

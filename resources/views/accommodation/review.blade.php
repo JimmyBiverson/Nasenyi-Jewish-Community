@@ -17,7 +17,7 @@
                     @endif
                     @if($settings['pay_on_arrival'] && $quote['total_minor']>0)<label class="ac-choice"><input type="radio" name="payment" value="arrival" required> Request a reservation and receive advance payment instructions</label>@endif
                     @if($quote['total_minor']===0)<label class="ac-choice"><input type="radio" name="payment" value="complimentary" required> Reserve complimentary services</label>@endif
-                    @if(!$online && !$settings['pay_on_arrival'] && $quote['total_minor']>0)<p>Payment is currently unavailable. The accommodation team can help with your booking.</p><a href="{{ route('accommodation.page','contact') }}">Contact accommodation</a>@endif
+                    @if(!$online && !$settings['pay_on_arrival'] && $quote['total_minor']>0)<p>Payment is currently unavailable. The accommodation team can help with your booking.</p><a href="{{ route('accommodation.contact') }}">Contact accommodation</a>@endif
                 </section>
                 <section class="ac-panel"><label class="ac-choice"><input type="checkbox" name="terms" value="1" required> <span>I am at least 18 years old and accept the <a href="{{ route('accommodation.page','policies') }}" target="_blank" rel="noopener">booking terms</a>. I have read the <a href="{{ route('accommodation.privacy') }}" target="_blank" rel="noopener">privacy policy</a>.</span></label></section>
                 <div class="ac-actions ac-form-actions"><a class="ac-button ac-light" href="{{ route('accommodation.booking',['step'=>3]) }}">Back to add-ons</a>

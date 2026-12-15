@@ -27,6 +27,9 @@
                         @if(!empty($guest[$field]))<dt>{{ $label }}</dt><dd>{{ $guest[$field] }}</dd>@endif
                     @endforeach
                 </dl></section>
+                @if(filled($guest['email'] ?? null))
+                    @include('admin.inbox.reply', ['replyAction' => route('admin.accommodation.booking.reply', $booking->id), 'replyRecipient' => $guest['email'], 'replySender' => 'Nasenyi Accommodation'])
+                @endif
                 <section class="panel"><h2>Guest requests</h2>
                     @forelse($requests as $item)<article class="notification-row">
                         <strong>{{ \Illuminate\Support\Str::headline($item->kind) }}</strong><p>{{ \Illuminate\Support\Facades\Crypt::decryptString($item->details) }}</p><span class="pill">{{ \Illuminate\Support\Str::headline($item->status) }}</span>

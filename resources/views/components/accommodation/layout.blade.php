@@ -61,7 +61,7 @@
         <div class="ac-links">
             <div class="ac-wrap"><strong>Nasenyi Accommodation</strong><nav aria-label="Accommodation assistance">
                 <a href="{{ route('accommodation.page','policies') }}">Booking policies</a><a href="{{ route('accommodation.page','faqs') }}">FAQs</a>
-                <a href="{{ route('accommodation.page','contact') }}">Contact</a><a href="{{ route('accommodation.manage') }}">Manage my booking</a>
+                <a href="{{ route('accommodation.contact') }}">Contact</a><a href="{{ route('accommodation.manage') }}">Manage my booking</a>
             </nav></div>
         </div>
     </div>

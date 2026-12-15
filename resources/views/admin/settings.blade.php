@@ -71,6 +71,7 @@
     <form id="accommodation-email" class="panel" action="{{ route('admin.settings.accommodation-mail') }}" method="post" autocomplete="off">
         @csrf
         <h2>Accommodation email</h2>
+        <p>This SMTP account also sends website contact notifications and replies from both inboxes.</p>
         <p>{{ $accommodationMail['has_password'] ? 'An app password is saved. Leave the field blank to keep it for this SMTP account.' : 'Email currently uses the server mail settings. Enter your email provider’s SMTP details to use this account for accommodation messages.' }}</p>
         <div class="form-grid">
             <div class="field"><label for="smtp_host">SMTP server</label><input id="smtp_host" name="smtp_host" value="{{ old('smtp_host', $accommodationMail['smtp_host'] ?? '') }}" required></div>

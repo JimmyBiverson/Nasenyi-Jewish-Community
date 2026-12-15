@@ -13,6 +13,9 @@
                         @endforeach
                         <div class="ac-form-grid">
                             @if($kind === 'room')
+                                @if($rooms->isEmpty())
+                                    <p class="ac-wide">No rooms are available for these dates. <a href="{{ route('accommodation.rooms') }}">Search for different dates</a>.</p>
+                                @endif
                                 <label class="ac-wide">Room type<select name="room_type_id" required><option value="">Choose a room type</option>
                                     @foreach($rooms as $room)<option value="{{ $room->id }}" @selected((int)old('room_type_id',$stay['room_type_id']??0)===$room->id)>{{ $room->name }} · up to {{ $room->capacity }} guests</option>@endforeach
                                 </select></label>
@@ -90,7 +93,7 @@
                     <p>{{ \App\Services\AccommodationBooking::LABELS[$kind] ?? 'Accommodation' }} @if($package) · {{ $package->name }} @endif</p>
                     @if($kind==='room')<p>{{ $stay['check_in']??'' }} through {{ $stay['check_out']??'' }}</p><p>{{ $stay['rooms']??1 }} room(s)</p>@endif
                     <p>{{ ($stay['adults']??2)+($stay['children']??0) }} guest(s)</p>
-                    <a href="{{ route('accommodation.page','contact') }}">Accommodation assistance</a>
+                    <a href="{{ route('accommodation.contact') }}">Accommodation assistance</a>
                 </section>
             </aside>
         </div>

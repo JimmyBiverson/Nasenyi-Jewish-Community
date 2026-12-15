@@ -36,8 +36,8 @@
         <h2>From Arrival to Departure, We Are Here to Assist</h2>
         <p>Allow us to help coordinate your journey so that you can focus on discovering Uganda, experiencing Jewish heritage and creating meaningful memories.</p>
         <div class="ac-actions">
-            <a class="ac-button ac-gold" href="{{ isset($transport['private']) ? route('accommodation.enquiry.show',['kind'=>'transfer','selection'=>'private']) : route('accommodation.page','contact') }}">Request a Transfer</a>
-            <a class="ac-button" href="{{ route('accommodation.page','contact') }}">Contact Transportation Team</a>
+            <a class="ac-button ac-gold" href="{{ isset($transport['private']) ? route('accommodation.enquiry.show',['kind'=>'transfer','selection'=>'private']) : route('accommodation.contact') }}">Request a Transfer</a>
+            <a class="ac-button" href="{{ route('accommodation.contact') }}">Contact Transportation Team</a>
             <a class="ac-button ac-light" href="{{ route('accommodation.rooms') }}">Book Your Stay</a>
         </div>
     </section>

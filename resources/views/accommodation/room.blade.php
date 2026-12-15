@@ -32,7 +32,7 @@
                     @if($sample)
                         <h2>Room preview</h2>
                         <p>This example uses illustrative photography. Contact the accommodation team for actual rooms, stay details and availability.</p>
-                        <a class="ac-button ac-gold" href="{{ route('accommodation.page','contact') }}">Ask about availability</a>
+                        <a class="ac-button ac-gold" href="{{ route('accommodation.contact') }}">Ask about availability</a>
                     @else
                     @if(isset($prices[$currency]))<p class="ac-price">{{ \App\Services\AccommodationBooking::money($prices[$currency],$currency) }} <small>base nightly rate</small></p>@endif
                     <h2>Check availability and book</h2>

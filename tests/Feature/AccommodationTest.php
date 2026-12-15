@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Jobs\SendAccommodationNotice;
 use App\Mail\ContactFormMessage;
+use App\Models\ContactMessage;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\AccommodationBooking;
 use App\Services\AccommodationDocument;
+use App\Services\AccommodationMail;
 use App\Services\AccommodationPayments;
 use App\Services\AccommodationPolicy;
 use App\Services\WebsiteAlerts;
@@ -307,7 +309,8 @@ class AccommodationTest extends TestCase
         $this->get(route('accommodation.enquiry.show', ['kind' => 'package', 'selection' => 'custom-journey']))->assertOk()->assertSee('Select your preferred services');
         $this->get(route('accommodation.page', 'gallery'))->assertOk()->assertSee('People &amp; Culture', false);
 
-        $data = ['name' => 'Journey Guest', 'email' => 'journey@example.test', 'arrival' => now('Africa/Kampala')->addWeek()->toDateString(), 'guests' => 2, 'duration' => 7];
+        $data = ['name' => 'Journey Guest', 'email' => 'journey@example.test', 'phone' => '+256700000001',
+            'arrival' => now('Africa/Kampala')->addWeek()->toDateString(), 'guests' => 2, 'duration' => 7];
         $route = route('accommodation.enquiry.store', ['kind' => 'package', 'selection' => 'custom-journey']);
         foreach (range(1, 6) as $attempt) {
             $this->post(route('accommodation.advance'), ['step' => 1])->assertSessionHasErrors('kind');
@@ -365,20 +368,136 @@ class AccommodationTest extends TestCase
         $this->get(route('accommodation.page', 'kosher-meals'))->assertOk()->assertSee('Garden plate')->assertSee('12,000')->assertSee('salad.webp');
 
         $parameters = ['kind' => 'transfer', 'selection' => 'round-trip'];
-        $input = ['name' => 'Test Guest', 'email' => 'visitor@example.test', 'guests' => 2, 'origin' => 'Entebbe', 'destination' => 'Nasenyi',
+        $input = ['name' => 'Test Guest', 'email' => 'visitor@example.test', 'phone' => '+256700000001', 'guests' => 2, 'origin' => 'Entebbe', 'destination' => 'Nasenyi',
             'arrival' => now(AccommodationBooking::ZONE)->addWeek()->toDateString()];
         $this->post(route('accommodation.enquiry.store', $parameters), $input)->assertSessionHasErrors('return_date');
         $this->post(route('accommodation.enquiry.store', $parameters), $input + [
             'return_date' => now(AccommodationBooking::ZONE)->addDays(9)->toDateString(),
         ])->assertSessionHasNoErrors();
-        $this->get(route('admin.notifications'))->assertOk()->assertSee('New quotation')->assertSee('Round-Trip Transfers');
-        $this->getJson(route('admin.notifications.pulse'))->assertJsonPath('unread', 1)
-            ->assertJsonPath('website.0.label', 'New quotation · Round-Trip Transfers');
-        $this->get(route('admin.dashboard'))->assertOk()->assertSee('New quotation');
-        $message = DB::table('contact_messages')->where('email', 'visitor@example.test')->value('id');
-        $this->patch(route('admin.inbox.update', $message))->assertRedirect();
+        $this->get(route('admin.notifications'))->assertOk()->assertDontSee('Round-Trip Transfers');
         $this->getJson(route('admin.notifications.pulse'))->assertJsonPath('unread', 0);
+        $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('unread', 1)
+            ->assertJsonPath('website.0.label', 'New quotation · Round-Trip Transfers');
+        $this->get(route('admin.accommodation.dashboard'))->assertOk()->assertSee('New quotation');
+        $message = DB::table('contact_messages')->where('email', 'visitor@example.test')->value('id');
+        $this->patch(route('admin.accommodation.enquiries.update', $message))->assertRedirect();
+        $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('unread', 0);
         Mail::assertSent(ContactFormMessage::class, fn ($mail) => $mail->hasTo(WebsiteAlerts::INBOX));
+    }
+
+    public function test_public_inboxes_share_smtp_and_keep_notifications_and_replies_in_their_own_channels(): void
+    {
+        app(AccommodationMail::class)->save([
+            'smtp_host' => 'smtp.example.test', 'smtp_port' => 587, 'smtp_encryption' => 'tls',
+            'smtp_username' => WebsiteAlerts::INBOX, 'smtp_from' => WebsiteAlerts::INBOX, 'smtp_password' => 'test-only',
+        ]);
+        $transport = Mail::mailer('array');
+        Mail::shouldReceive('build')->times(5)->withArgs(fn (array $config): bool => $config['host'] === 'smtp.example.test')
+            ->andReturn($transport);
+
+        $this->post(route('site.contact.store'), [
+            'first_name' => 'Community', 'last_name' => 'Visitor', 'email' => 'website@example.test', 'message' => 'A question about community programmes.',
+        ])->assertRedirectToRoute('site.contact');
+        $contactUrl = route('accommodation.enquiry.store', ['kind' => 'contact', 'selection' => 'general']);
+        $this->get(route('accommodation.contact'))->assertOk()->assertSee($contactUrl)->assertDontSee('Open the community contact form');
+        $enquiry = ['name' => 'Accommodation Guest', 'email' => 'stay@example.test', 'subject' => 'Room availability', 'details' => 'Do you have a room this weekend?'];
+        $this->post($contactUrl, $enquiry)->assertSessionHasErrors('phone');
+        $this->post($contactUrl, $enquiry + ['phone' => '+256700000001'])->assertRedirectToRoute('accommodation.contact');
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+
+        $website = ContactMessage::where('channel', 'website')->firstOrFail();
+        $stay = ContactMessage::where('channel', 'accommodation')->firstOrFail();
+        self::assertSame('+256700000001', $stay->phone);
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('admin.inbox.index'))->assertOk()->assertSee($website->name)->assertDontSee($stay->name);
+        $this->get(route('admin.accommodation.enquiries.index'))->assertOk()->assertSee($stay->name)->assertDontSee($website->name);
+        $this->get(route('admin.inbox.show', $stay))->assertNotFound();
+        $this->get(route('admin.accommodation.enquiries.show', $website))->assertNotFound();
+        $this->get(route('admin.accommodation.dashboard'))->assertSee('Accommodation enquiry · Room availability');
+        $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('unread', 1)
+            ->assertJsonPath('website.0.url', route('admin.accommodation.enquiries.show', $stay, absolute: false));
+        $this->post(route('admin.accommodation.notifications.read'))->assertRedirectToRoute('admin.accommodation.dashboard');
+        $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('unread', 0);
+        $this->assertDatabaseHas('contact_messages', ['id' => $website->id, 'read_at' => null]);
+
+        foreach (['admin.inbox' => $website, 'admin.accommodation.enquiries' => $stay] as $inbox => $message) {
+            $data = ['reply_key' => (string) Str::uuid(), 'reply' => 'Thank you. We are happy to help.'];
+            $this->post(route($inbox.'.reply', $message), $data)->assertRedirectToRoute($inbox.'.show', $message);
+            $this->post(route($inbox.'.reply', $message), $data)->assertRedirectToRoute($inbox.'.show', $message);
+            $this->get(route($inbox.'.show', $message))->assertSee($data['reply'])->assertSee('Sent');
+        }
+        $this->assertDatabaseCount('contact_replies', 2);
+
+        $emails = $transport->getSymfonyTransport()->messages()->map(fn ($message) => $message->getOriginalMessage());
+        $staffEmails = $emails->filter(fn ($email) => $email->getTo()[0]->getAddress() === WebsiteAlerts::INBOX);
+        self::assertCount(2, $staffEmails);
+        self::assertSame('Nasenyi Jewish Community', $staffEmails->first()->getFrom()[0]->getName());
+        self::assertSame('Nasenyi Accommodation', $staffEmails->last()->getFrom()[0]->getName());
+        $replies = $emails->filter(fn ($email) => $email->getTextBody() === 'Thank you. We are happy to help.')->values();
+        self::assertSame(['website@example.test', 'stay@example.test'], $replies->map(fn ($email) => $email->getTo()[0]->getAddress())->all());
+        self::assertSame(['Nasenyi Jewish Community', 'Nasenyi Accommodation'], $replies->map(fn ($email) => $email->getFrom()[0]->getName())->all());
+
+        $reception = User::factory()->create();
+        DB::table('accommodation_staff')->insert(['user_id' => $reception->id, 'permission' => 'reception']);
+        $this->actingAs($reception)->get(route('admin.accommodation.enquiries.show', $stay))->assertOk();
+        $this->get(route('admin.inbox.index'))->assertForbidden();
+    }
+
+    public function test_staff_reservations_hide_occupied_rooms_and_release_them_at_checkout(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 10:00', AccommodationBooking::ZONE));
+        $this->settings();
+        $room = $this->room();
+        $stay = $this->stay($room, ['rooms' => 1, 'check_in' => '2026-12-11', 'check_out' => '2026-12-13']);
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->post(route('admin.accommodation.booking.store'), $stay + $this->guest() + ['key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $booking = DB::table('accommodation_bookings')->firstOrFail();
+        app(AccommodationPayments::class)->record($booking->id, ['amount' => '80', 'method' => 'cash', 'reference' => 'test-room-payment']);
+        $this->assertDatabaseHas('accommodation_bookings', ['id' => $booking->id, 'status' => 'confirmed']);
+        $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('website.0.url', route('admin.accommodation.booking', $booking->id, absolute: false));
+
+        $this->get(route('accommodation.home'))->assertOk()->assertDontSee('Garden stay');
+        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates')->assertDontSee('Garden stay');
+        $this->get(route('accommodation.booking', $stay))->assertOk()->assertDontSee('Garden stay');
+        $this->get(route('admin.accommodation.section', 'inventory'))->assertOk()->assertSee('Reserved')->assertSee($booking->reference);
+        $this->get(route('admin.accommodation.booking', $booking->id))->assertSee($this->guest()['email']);
+        $this->post(route('admin.accommodation.booking.reply', $booking->id), ['reply_key' => (string) Str::uuid(), 'reply' => 'Your stay is confirmed.'])
+            ->assertRedirectToRoute('admin.accommodation.booking', $booking->id);
+        $this->assertDatabaseHas('contact_replies', ['accommodation_booking_id' => $booking->id, 'delivery' => 'sent']);
+
+        $next = array_replace($stay, ['check_in' => '2026-12-13', 'check_out' => '2026-12-14']);
+        $this->get(route('accommodation.rooms', $next))->assertOk()->assertSee('Garden stay');
+        $this->travelTo(CarbonImmutable::parse('2026-12-13 10:59', AccommodationBooking::ZONE));
+        $this->get(route('accommodation.home'))->assertOk()->assertDontSee('Garden stay');
+        $this->get(route('admin.accommodation.section', 'inventory'))->assertOk()->assertSee($booking->reference);
+        $this->travelTo(CarbonImmutable::parse('2026-12-13 11:00', AccommodationBooking::ZONE));
+        $this->get(route('accommodation.home'))->assertOk()->assertSee('Garden stay');
+        $this->get(route('admin.accommodation.section', 'inventory'))->assertOk()->assertSee('Available today')->assertDontSee($booking->reference);
+        $this->assertDatabaseHas('accommodation_nights', ['booking_id' => $booking->id, 'night' => '2026-12-11']);
+    }
+
+    public function test_staff_can_reserve_meals_and_airport_transfers_with_guest_details(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-11 10:00', AccommodationBooking::ZONE));
+        $this->settings();
+        $staff = User::factory()->create();
+        DB::table('accommodation_staff')->insert(['user_id' => $staff->id, 'permission' => 'reception']);
+        $this->actingAs($staff);
+
+        foreach (['meal', 'transfer'] as $kind) {
+            $id = $this->item($kind, ['capacity' => 8, 'luggage' => 4, 'concurrent' => 1, 'prices' => ['USD' => 2000]]);
+            $reservation = $this->guest() + [
+                'key' => (string) Str::uuid(), 'kind' => $kind, 'currency' => 'USD', 'service_date' => '2026-12-15',
+                'adults' => 2, 'children' => 0, $kind.'_id' => $id, 'direction' => 'pickup', 'service_time' => '15:00',
+            ];
+            $this->post(route('admin.accommodation.booking.store'), array_replace($reservation, ['phone' => null]))->assertSessionHasErrors('phone');
+            $this->post(route('admin.accommodation.booking.store'), $reservation)->assertSessionHasNoErrors();
+            $record = DB::table('accommodation_bookings')->where('kind', $kind)->firstOrFail();
+            self::assertSame($this->guest()['email'], AccommodationBooking::guest($record)['email']);
+            $this->assertDatabaseHas('accommodation_orders', ['booking_id' => $record->id, 'kind' => $kind, 'item_id' => $id]);
+        }
+        $this->assertDatabaseCount('users', 1);
     }
 
     public function test_refund_entitlement_uses_east_africa_check_in_and_inclusive_deadlines(): void

@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\ContactMessage;
 use App\Models\Donation;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\AccommodationBooking;
 use App\Services\AccommodationDocument;
 use App\Services\AccommodationPayments;
+use App\Services\ContactReplies;
+use App\Services\WebsiteAlerts;
 use App\Support\AccommodationAccess;
 use App\Support\ContentHtml;
 use App\Support\ImageUpload;
@@ -87,15 +90,13 @@ class AccommodationController
             ->whereNotIn('b.status', ['expired', 'cancelled', 'no_show']);
         $occupancy = (clone $occupied)->whereBetween('n.night', [$first->toDateString(), $first->endOfMonth()->toDateString()])
             ->selectRaw('n.night, count(*) as total')->groupBy('n.night')->pluck('total', 'night');
-        $occupiedToday = (clone $occupied)->where('n.night', $today)->count();
-        $blocks = DB::table('accommodation_nights as n')->join('accommodation_rooms as r', 'r.id', '=', 'n.room_id')
-            ->whereIn('r.status', ['ready', 'cleaning'])->where('night', $today)->whereNull('booking_id')->count();
+        $occupiedToday = $this->bookings->allocationsInUseNow()->whereNotNull('allocation.booking_id')->distinct()->count('allocation.room_id');
         $schedule = fn (string $kind) => $this->bookings->activeOrders()->where('service.kind', $kind)->where('service.service_date', '>=', $today);
         $counts = [
             'Reservations' => (clone $bookings)->count(),
             'Confirmed' => (clone $bookings)->where('status', 'confirmed')->count(),
             'Pending' => (clone $bookings)->whereIn('status', ['pending', 'awaiting_payment'])->count(),
-            'Available rooms' => max(0, $operational - $occupiedToday - $blocks),
+            'Available rooms' => $this->bookings->unitsAvailableNow()->count(),
             'Occupancy (%)' => $operational > 0 ? (int) round(100 * $occupiedToday / $operational) : 0,
             'Arrivals today' => (clone $bookings)->where('check_in', $today)->whereIn('status', ['confirmed', 'checked_in'])->count(),
             'Departures today' => (clone $bookings)->where('check_out', $today)->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])->count(),
@@ -118,8 +119,31 @@ class AccommodationController
             'transfers' => AccommodationAccess::can($request->user(), 'manager', 'transport') ? $rows('transfer') : collect(),
             'meals' => AccommodationAccess::can($request->user(), 'manager', 'meals') ? $rows('meal') : collect(),
             'activity' => DB::table('accommodation_notices')->latest('id')->limit(6)->get(['event', 'created_at']),
+            'accommodationAlerts' => AccommodationAccess::can($request->user(), 'manager', 'reception')
+                ? WebsiteAlerts::recent(5, WebsiteAlerts::ACCOMMODATION_KINDS) : collect(),
             'categories' => DB::table('accommodation_room_types')->orderBy('name')->limit(9)->get(['name', 'category', 'images', 'capacity']),
         ]);
+    }
+
+    public function markNotificationsRead(Request $request): RedirectResponse
+    {
+        $this->allow($request, 'manager', 'reception');
+        $now = now();
+        DB::transaction(function () use ($now): void {
+            DB::table('website_alerts')->whereIn('kind', WebsiteAlerts::ACCOMMODATION_KINDS)->whereNull('read_at')->update(['read_at' => $now]);
+            ContactMessage::where('channel', ContactMessage::ACCOMMODATION)->whereNull('read_at')->update(['read_at' => $now]);
+            DB::table('accommodation_notices')->whereNull('read_at')->update(['read_at' => $now]);
+        });
+
+        return to_route('admin.accommodation.dashboard')->with('status', 'Accommodation notifications marked as read.');
+    }
+
+    public function retryNotificationEmail(Request $request, int $alert): RedirectResponse
+    {
+        $this->allow($request, 'manager', 'reception');
+        WebsiteAlerts::retry($alert, WebsiteAlerts::ACCOMMODATION_KINDS);
+
+        return to_route('admin.accommodation.dashboard')->with('status', 'Retry requested for this notification.');
     }
 
     public function section(Request $request, string $section): View
@@ -147,9 +171,17 @@ class AccommodationController
         $editing = $query && $request->integer('edit') && ($catalog || in_array($section, ['rooms', 'inventory', 'rates'], true))
             ? (clone $query)->where('id', $request->integer('edit'))->firstOrFail() : null;
 
+        $rows = $query?->paginate(20)->withQueryString();
+        $roomUse = $section === 'inventory'
+            ? $this->bookings->allocationsInUseNow()
+                ->whereIn('allocation.room_id', $rows->pluck('id'))
+                ->orderByDesc('allocation.night')
+                ->get(['allocation.room_id', 'allocation.booking_id', 'booking.reference', 'booking.status', 'booking.check_out'])->keyBy('room_id')
+            : collect();
+
         return view('admin.accommodation.section', [
             'section' => $section, 'title' => $menu[$section], 'search' => $search, 'state' => $state, 'editing' => $editing,
-            'rows' => $query?->paginate(20)->withQueryString(), 'catalog' => $catalog, 'settings' => AccommodationBooking::settings(),
+            'rows' => $rows, 'roomUse' => $roomUse, 'catalog' => $catalog, 'settings' => AccommodationBooking::settings(),
             'roomTypes' => DB::table('accommodation_room_types')->orderBy('name')->pluck('name', 'id'),
             'vehicles' => $this->bookings->catalog('vehicle')->orderBy('name')->pluck('name', 'id'),
             'drivers' => $this->bookings->catalog('driver')->orderBy('name')->pluck('name', 'id'),
@@ -400,6 +432,7 @@ class AccommodationController
         return view('admin.accommodation.booking', [
             'booking' => $booking, 'reception' => $reception, 'finance' => $finance,
             'guest' => $reception ? AccommodationBooking::guest($booking) : [], 'quote' => AccommodationBooking::decode($booking->quote),
+            'replies' => $reception ? ContactReplies::history(['accommodation_booking_id' => $id]) : collect(),
             'payments' => $finance ? DB::table('accommodation_payments')->where('booking_id', $id)->latest('id')->get() : collect(),
             'requests' => $reception ? DB::table('accommodation_requests')->where('booking_id', $id)->latest('id')->get() : collect(),
             'rooms' => DB::table('accommodation_nights as n')->join('accommodation_rooms as r', 'r.id', '=', 'n.room_id')
@@ -411,22 +444,56 @@ class AccommodationController
     {
         $this->allow($request, 'manager', 'reception');
 
-        return view('admin.accommodation.create-booking', ['rooms' => $this->bookings->rooms()->orderBy('name')->get(), 'key' => (string) Str::uuid()]);
+        $kind = $request->validate(['kind' => ['nullable', 'in:room,meal,transfer']])['kind'] ?? 'room';
+
+        return view('admin.accommodation.create-booking', [
+            'kind' => $kind, 'key' => (string) Str::uuid(),
+            'items' => ($kind === 'room' ? $this->bookings->rooms() : $this->bookings->catalog($kind))->orderBy('name')->get(),
+        ]);
     }
 
     public function storeBooking(Request $request): RedirectResponse
     {
         $this->allow($request, 'manager', 'reception');
-        $data = $request->validate([
-            'key' => ['required', 'uuid'], 'room_type_id' => ['required', 'integer', 'min:1'],
-            'check_in' => ['required', 'date_format:Y-m-d'], 'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
-            'adults' => ['required', 'integer', 'between:1,60'], 'children' => ['required', 'integer', 'between:0,30'], 'rooms' => ['required', 'integer', 'between:1,12'],
+        $kind = $request->validate(['kind' => ['sometimes', 'required', 'in:room,meal,transfer']])['kind'] ?? 'room';
+        $today = CarbonImmutable::today(AccommodationBooking::ZONE)->toDateString();
+        $rules = match ($kind) {
+            'room' => [
+                'room_type_id' => ['required', 'integer', 'min:1'],
+                'check_in' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today],
+                'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
+                'rooms' => ['required', 'integer', 'between:1,12'],
+            ],
+            'transfer' => [
+                'service_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today],
+                'service_time' => ['required', 'date_format:H:i'],
+                'transfer_id' => ['required', 'integer', 'min:1'],
+                'direction' => ['required', 'in:pickup,drop_off'],
+                'flight' => ['nullable', 'string', 'max:20'],
+                'luggage' => ['nullable', 'integer', 'between:0,60'],
+            ],
+            'meal' => ['service_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.$today], 'meal_id' => ['required', 'integer', 'min:1']],
+        };
+        $data = $request->validate($rules + [
+            'key' => ['required', 'uuid'],
+            'adults' => ['required', 'integer', 'between:1,60'], 'children' => ['required', 'integer', 'between:0,30'],
             'currency' => ['required', 'in:UGX,USD'], 'name' => ['required', 'string', 'max:150'], 'email' => ['required', 'email', 'max:254'],
-            'phone' => ['required', 'string', 'max:28'], 'notes' => ['nullable', 'string', 'max:1500'],
+            'phone' => ['required', 'string', AccommodationBooking::PHONE_RULE], 'notes' => ['nullable', 'string', 'max:1500'],
         ]);
-        $booking = $this->bookings->reserve($data + ['kind' => 'room'], Arr::only($data, ['name', 'email', 'phone', 'notes']), [], $data['key'], []);
+        $booking = $this->bookings->reserve($data + ['kind' => $kind], Arr::only($data, ['name', 'email', 'phone', 'notes']),
+            Arr::only($data, ['transfer_id', 'meal_id', 'direction', 'flight', 'luggage']), $data['key'], []);
 
         return to_route('admin.accommodation.booking', $booking->id)->with('status', 'Reservation created.');
+    }
+
+    public function replyToBooking(Request $request, int $id): RedirectResponse
+    {
+        $this->allow($request, 'manager', 'reception');
+        $booking = DB::table('accommodation_bookings')->where('id', $id)->firstOrFail();
+        abort_unless(filter_var(AccommodationBooking::guest($booking)['email'] ?? null, FILTER_VALIDATE_EMAIL), 409);
+        ContactReplies::submit($request, ['accommodation_booking_id' => $id]);
+
+        return to_route('admin.accommodation.booking', $id)->with('status', 'Reply queued for delivery.');
     }
 
     public function bookingStatus(Request $request, int $id): RedirectResponse

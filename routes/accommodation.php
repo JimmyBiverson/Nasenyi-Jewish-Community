@@ -10,11 +10,12 @@ Route::prefix('accommodation')->name('accommodation.')->controller(Accommodation
     Route::get('rooms/{slug}', 'room')->name('room');
     Route::get('packages/{slug}', 'package')->name('package');
     Route::get('journeys/{slug}', 'journey')->name('journey');
+    Route::get('contact', [AccommodationEnquiryController::class, 'contact'])->name('contact');
     Route::get('enquiry/{kind}/{selection}', [AccommodationEnquiryController::class, 'show'])->name('enquiry.show');
     Route::post('enquiry/{kind}/{selection}', [AccommodationEnquiryController::class, 'store'])->middleware('throttle:6,1,accommodation-enquiry')->name('enquiry.store');
     Route::get('policies/download', 'policyDocument')->name('policy.download');
     Route::get('privacy', 'privacy')->name('privacy');
-    Route::get('{page}', 'page')->whereIn('page', ['airport-transfers', 'kosher-meals', 'packages', 'gallery', 'policies', 'faqs', 'contact'])->name('page');
+    Route::get('{page}', 'page')->whereIn('page', ['airport-transfers', 'kosher-meals', 'packages', 'gallery', 'policies', 'faqs'])->name('page');
     Route::get('booking', 'booking')->name('booking');
     Route::post('booking', 'advance')->middleware('throttle:20,1,accommodation-checkout')->name('advance');
     Route::get('booking/payment', 'review')->name('review');

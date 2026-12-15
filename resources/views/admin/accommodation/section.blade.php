@@ -58,7 +58,21 @@
                             @include('admin.accommodation.order-row',['row'=>$row])
                         @else
                             <tr><td><strong>{{ $row->name??$row->label }}</strong> @if(isset($row->room_type_id))<small>{{ $roomTypes[$row->room_type_id]??'' }}</small>@endif</td>
-                                <td>@if(isset($row->published)){{ $row->published?'Published':'Draft' }}@elseif(isset($row->status)){{ \Illuminate\Support\Str::headline($row->status) }}@else{{ $row->starts_on }} to {{ $row->ends_on }}@endif</td>
+                                <td>
+                                    @if($section==='inventory' && ($allocation=$roomUse->get($row->id)))
+                                        @if($allocation->booking_id)
+                                            <span class="pill">{{ $allocation->status==='checked_in' ? 'Occupied' : 'Reserved' }}</span>
+                                            <small>Checkout {{ $allocation->check_out }}</small>
+                                            @if(\App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
+                                                <a href="{{ route('admin.accommodation.booking',$allocation->booking_id) }}">{{ $allocation->reference }}</a>
+                                            @endif
+                                        @else <span class="pill">Blocked today</span> @endif
+                                    @elseif(isset($row->published)){{ $row->published?'Published':'Draft' }}
+                                    @elseif($section==='inventory' && $row->status==='ready')<span class="pill">Available today</span>
+                                    @elseif(isset($row->status)){{ \Illuminate\Support\Str::headline($row->status) }}
+                                    @else{{ $row->starts_on }} to {{ $row->ends_on }}
+                                    @endif
+                                </td>
                                 <td>
                                     @if($section!=='inventory' || \App\Support\AccommodationAccess::can(auth()->user(),'manager','housekeeping'))<a href="{{ route('admin.accommodation.section',[$section,'edit'=>$row->id]) }}#edit-record">Edit</a>@endif
                                     @if($section==='inventory' && \App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))

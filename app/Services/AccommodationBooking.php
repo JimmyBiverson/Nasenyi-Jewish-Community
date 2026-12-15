@@ -20,6 +20,8 @@ class AccommodationBooking
 {
     public const ZONE = 'Africa/Kampala';
 
+    public const PHONE_RULE = 'regex:/^\+[0-9][0-9 ()-]{7,22}$/D';
+
     public const ACTIVE = ['pending', 'awaiting_payment', 'confirmed', 'checked_in'];
 
     public const ROOM_STATES = ['ready', 'cleaning', 'maintenance', 'out_of_service'];
@@ -95,15 +97,62 @@ class AccommodationBooking
 
     public function units(int $typeId, array $nights): Builder
     {
-        return DB::table('accommodation_rooms as room')->where('room.room_type_id', $typeId)
-            ->whereIn('room.status', ['ready', 'cleaning'])->whereNotExists(function (Builder $query) use ($nights): void {
-                $query->selectRaw('1')->from('accommodation_nights as allocation')
-                    ->leftJoin('accommodation_bookings as booking', 'booking.id', '=', 'allocation.booking_id')
-                    ->whereColumn('allocation.room_id', 'room.id')->whereIn('allocation.night', $nights)
-                    ->where(fn (Builder $conflict) => $conflict->whereNull('allocation.booking_id')
-                        ->orWhere(fn (Builder $active) => $active->whereIn('booking.status', self::ACTIVE)
-                            ->where(fn (Builder $hold) => $hold->whereNull('booking.expires_at')->orWhere('booking.expires_at', '>', now()))));
-            })->orderBy('room.id');
+        return $this->unallocatedUnits($nights)->where('room.room_type_id', $typeId)->orderBy('room.id');
+    }
+
+    public function availableRoomTypes(array $nights): Builder
+    {
+        return $this->rooms()->whereExists($this->unallocatedUnits($nights)->selectRaw('1')
+            ->whereColumn('room.room_type_id', 'accommodation_room_types.id'));
+    }
+
+    public function roomTypesAvailableNow(): Builder
+    {
+        return $this->rooms()->whereExists($this->unitsAvailableNow()->selectRaw('1')
+            ->whereColumn('room.room_type_id', 'accommodation_room_types.id'));
+    }
+
+    public function unitsAvailableNow(): Builder
+    {
+        return $this->operationalUnits()
+            ->whereNotExists($this->allocationsInUseNow()->selectRaw('1')->whereColumn('allocation.room_id', 'room.id'));
+    }
+
+    public function allocationsInUseNow(): Builder
+    {
+        $now = CarbonImmutable::now(self::ZONE);
+        $today = $now->toDateString();
+        $beforeCheckout = $now->format('H:i') < AccommodationPolicy::CHECK_OUT;
+
+        return DB::table('accommodation_nights as allocation')
+            ->leftJoin('accommodation_bookings as booking', 'booking.id', '=', 'allocation.booking_id')
+            ->where(fn (Builder $date) => $date->where('allocation.night', $today)
+                ->when($beforeCheckout, fn (Builder $before) => $before->orWhere(fn (Builder $departing) => $departing
+                    ->where('allocation.night', $now->subDay()->toDateString())
+                    ->where('booking.check_out', $today)->whereIn('booking.status', ['confirmed', 'checked_in']))))
+            ->where($this->blocksAvailability(...));
+    }
+
+    private function unallocatedUnits(array $nights): Builder
+    {
+        return $this->operationalUnits()->whereNotExists(function (Builder $query) use ($nights): void {
+            $query->selectRaw('1')->from('accommodation_nights as allocation')
+                ->leftJoin('accommodation_bookings as booking', 'booking.id', '=', 'allocation.booking_id')
+                ->whereColumn('allocation.room_id', 'room.id')->whereIn('allocation.night', $nights)
+                ->where($this->blocksAvailability(...));
+        });
+    }
+
+    private function operationalUnits(): Builder
+    {
+        return DB::table('accommodation_rooms as room')->whereIn('room.status', ['ready', 'cleaning']);
+    }
+
+    private function blocksAvailability(Builder $query): void
+    {
+        $query->whereNull('allocation.booking_id')
+            ->orWhere(fn (Builder $active) => $active->whereIn('booking.status', self::ACTIVE)
+                ->where(fn (Builder $hold) => $hold->whereNull('booking.expires_at')->orWhere('booking.expires_at', '>', now())));
     }
 
     public function canStay(stdClass $type, array $request, array $nights): bool

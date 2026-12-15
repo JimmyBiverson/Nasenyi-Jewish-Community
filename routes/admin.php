@@ -66,6 +66,7 @@ Route::prefix('admin')->group(function (): void {
             Route::get('inbox', [InboxController::class, 'index'])->name('inbox.index');
             Route::get('inbox/{message}', [InboxController::class, 'show'])->name('inbox.show');
             Route::patch('inbox/{message}', [InboxController::class, 'update'])->name('inbox.update');
+            Route::post('inbox/{message}/reply', [InboxController::class, 'reply'])->middleware('throttle:12,1,community-inbox-reply')->name('inbox.reply');
             Route::delete('inbox/{message}', [InboxController::class, 'destroy'])->name('inbox.destroy');
             Route::get('blog-display', [BlogDisplayController::class, 'edit'])->name('blog-display');
             Route::patch('blog-display', [BlogDisplayController::class, 'update'])->name('blog-display.update');

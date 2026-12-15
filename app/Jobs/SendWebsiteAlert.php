@@ -13,7 +13,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class SendWebsiteAlert implements ShouldBeUnique, ShouldQueue
@@ -48,24 +47,27 @@ class SendWebsiteAlert implements ShouldBeUnique, ShouldQueue
         }
 
         $accommodation = in_array($alert->kind, ['booking', 'quotation'], true);
-        $canDeliver = $accommodation ? $accommodationMail->canDeliver()
-            : (app()->environment('testing') || ! in_array(config('mail.default'), ['array', 'log'], true));
-        if (! $canDeliver) {
+        if (! $accommodationMail->canDeliver()) {
             return;
         }
-        $mailer = $accommodation ? $accommodationMail->mailer() : Mail::mailer();
-        $contact = in_array($alert->kind, ['contact', 'quotation'], true) ? ContactMessage::find($alert->record_id) : null;
-        if ($contact) {
+        $sender = $accommodation ? AccommodationMail::ACCOMMODATION_SENDER : AccommodationMail::COMMUNITY_SENDER;
+        $mailer = $accommodationMail->mailer($sender);
+        if (in_array($alert->kind, ['contact', 'quotation'], true)) {
+            $channel = $accommodation ? ContactMessage::ACCOMMODATION : ContactMessage::WEBSITE;
+            $contact = ContactMessage::where('channel', $channel)->find($alert->record_id);
+            if ($contact === null) {
+                return;
+            }
             $configured = $alert->kind === 'quotation' ? AccommodationBooking::settings()['contact_email']
                 : SiteSetting::where('key', 'contact_email')->value('value');
             $recipients = array_unique(array_filter([WebsiteAlerts::INBOX, $configured], fn ($address) => filter_var($address, FILTER_VALIDATE_EMAIL)));
-            $mailer->to($recipients)->send(new ContactFormMessage($contact));
+            $mailer->to($recipients)->send(new ContactFormMessage($contact, WebsiteAlerts::url($alert, absolute: true)));
         } else {
             $url = WebsiteAlerts::url($alert, absolute: true);
             $extra = $alert->kind === 'booking' ? AccommodationBooking::settings()['notice_staff_email'] : null;
             $recipients = array_unique(array_filter([WebsiteAlerts::INBOX, $extra], fn ($address) => filter_var($address, FILTER_VALIDATE_EMAIL)));
             $mailer->raw("{$alert->label}\n\nOpen the admin record: {$url}", fn (Message $message) => $message
-                ->to($recipients)->subject("Nasenyi · {$alert->label}"));
+                ->to($recipients)->subject("{$sender} · {$alert->label}"));
         }
 
         $query->update(['delivery' => 'sent', 'updated_at' => now()]);

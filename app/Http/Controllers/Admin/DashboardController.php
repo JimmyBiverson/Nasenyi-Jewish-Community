@@ -65,7 +65,7 @@ class DashboardController
             'events' => $events->orderBy('starts_at')->limit(4)->get(),
             'media' => GalleryImage::latest('id')->limit(4)->get(),
             'activity' => $staffAdmin ? DB::table('admin_activity_logs')->latest('id')->limit(6)->get() : collect(),
-            'websiteAlerts' => $staffAdmin ? WebsiteAlerts::recent(5) : collect(),
+            'websiteAlerts' => $staffAdmin ? WebsiteAlerts::recent(5, WebsiteAlerts::COMMUNITY_KINDS) : collect(),
             'alerts' => $staffAdmin ? DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->latest('id')->limit(5)->get() : collect(),
             'labels' => $labels, 'values' => $values, 'giftSeries' => $giftSeries, 'staffAdmin' => $staffAdmin,
         ]);

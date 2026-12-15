@@ -26,7 +26,7 @@ class SendAccommodationEnquiryAcknowledgement implements ShouldQueue
 
     public function handle(AccommodationMail $mail): void
     {
-        $enquiry = ContactMessage::find($this->enquiryId);
+        $enquiry = ContactMessage::where('channel', ContactMessage::ACCOMMODATION)->find($this->enquiryId);
         if ($enquiry === null || ! $mail->canDeliver()) {
             return;
         }

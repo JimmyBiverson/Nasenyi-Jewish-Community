@@ -19,7 +19,7 @@
         <div class="ac-card-amenities"><span>Up to {{ $room->capacity }} guests</span>@foreach(array_slice(\App\Services\AccommodationBooking::decode($room->amenities),0,2) as $item)<span>{{ $item }}</span>@endforeach</div>
         @if($price !== null)<p class="ac-price">{{ \App\Services\AccommodationBooking::money($price,$currency) }} <small>{{ ($dated ?? false) ? 'average per night' : 'per night' }}</small></p>@endif
         <div class="ac-actions"><a class="ac-button ac-light" href="{{ route('accommodation.room', ['slug'=>$room->slug]+$params) }}">View details</a>
-            @if($sample)<a class="ac-button" href="{{ route('accommodation.page','contact') }}">Ask about rooms</a>
+            @if($sample)<a class="ac-button" href="{{ route('accommodation.contact') }}">Ask about rooms</a>
             @else<a class="ac-button" href="{{ route('accommodation.booking',['room_type_id'=>$room->id]+$params) }}">Book room</a>@endif</div>
     </div>
 </article>

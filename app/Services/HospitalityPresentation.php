@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 
 class HospitalityPresentation
 {
+    public const ROOM_PREVIEWS = ['sample-deluxe-room', 'sample-family-suite'];
+
     public static function photo(string $slot): ?array
     {
         $record = self::visuals()->get($slot);
@@ -104,6 +106,6 @@ class HospitalityPresentation
 
     public static function sample(string $slug): bool
     {
-        return in_array($slug, ['sample-deluxe-room', 'sample-family-suite'], true);
+        return in_array($slug, self::ROOM_PREVIEWS, true);
     }
 }

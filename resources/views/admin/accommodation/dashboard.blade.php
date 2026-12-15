@@ -30,6 +30,22 @@
                 @forelse($recent as $row)<tr><td><a href="{{ route('admin.accommodation.booking',$row->id) }}">{{ $row->reference }}</a></td><td>{{ $row->check_in??'—' }} @if($row->check_out) · {{ $row->check_out }} @endif</td><td><span class="pill">{{ \Illuminate\Support\Str::headline($row->status) }}</span></td></tr>@empty<tr><td colspan="3">No reservations yet.</td></tr>@endforelse
             </tbody></table></div>
         </section>@endisset
+        @if(\App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
+            <section class="panel" id="accommodation-notifications">
+                <div class="panel-title"><h2>Accommodation notifications</h2><a href="{{ route('admin.accommodation.enquiries.index') }}">Open enquiries</a></div>
+                <div data-website-alerts>
+                    @forelse($accommodationAlerts as $alert)
+                        <div class="notification-row"><a href="{{ \App\Services\WebsiteAlerts::url($alert) }}">{{ $alert->label }}</a><p>Email {{ $alert->delivery }}</p></div>
+                    @empty<p class="subtle">No reservation or enquiry notifications yet.</p>@endforelse
+                </div>
+                <form method="post" action="{{ route('admin.accommodation.notifications.read') }}">@csrf<button class="ghost" type="submit">Mark notifications as read</button></form>
+                @foreach($accommodationAlerts->where('delivery','failed') as $alert)
+                    <form method="post" action="{{ route('admin.accommodation.notifications.retry-email', $alert->id) }}">@csrf
+                        <button class="ghost" type="submit">Retry email · {{ $alert->label }}</button>
+                    </form>
+                @endforeach
+            </section>
+        @endif
         @foreach(['transfers'=>['Airport transfer schedule',$transfers],'meal-orders'=>['Kosher meal orders',$meals]] as $key=>[$label,$rows])
             @isset($menu[$key])<section class="panel"><div class="panel-title"><h2>{{ $label }}</h2><a href="{{ route('admin.accommodation.section',$key) }}">Open schedule</a></div>
                 @forelse($rows as $row)<div class="notification-row"><strong>{{ $row->name }}</strong><p>{{ $row->service_date }} · {{ $row->quantity }} · {{ \Illuminate\Support\Str::headline($row->status) }}</p></div>@empty<p class="subtle">Nothing scheduled.</p>@endforelse

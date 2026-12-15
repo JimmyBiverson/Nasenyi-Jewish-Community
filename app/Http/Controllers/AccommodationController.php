@@ -29,8 +29,13 @@ class AccommodationController
 
     public function home(): View
     {
+        $featured = $this->bookings->roomTypesAvailableNow()->orderByDesc('featured')->orderBy('name')->limit(9)->get();
+        if ($featured->isEmpty() && ! DB::table('accommodation_rooms')->exists()) {
+            $featured = $this->bookings->rooms()->whereIn('slug', HospitalityPresentation::ROOM_PREVIEWS)->orderBy('name')->get();
+        }
+
         return view('accommodation.home', [
-            'featured' => $this->bookings->rooms()->orderByDesc('featured')->orderBy('name')->limit(9)->get(),
+            'featured' => $featured,
             'collections' => collect(['transfer', 'meal', 'package', 'gallery', 'testimonial', 'experience', 'faq'])->mapWithKeys(
                 fn (string $kind) => [$kind => $this->bookings->catalog($kind)->orderBy('id')->limit(12)->get()]
             ),
@@ -48,7 +53,9 @@ class AccommodationController
         $dated = filled($request->query('check_in')) && filled($request->query('check_out'));
         $nights = $dated ? $this->bookings->nights($search['check_in'], $search['check_out']) : [];
         $currency = $search['currency'];
-        $available = $this->bookings->rooms()->orderByDesc('featured')->orderBy('name')
+        $roomTypes = $dated ? $this->bookings->availableRoomTypes($nights) : $this->bookings->roomTypesAvailableNow();
+        $available = $roomTypes->orderByDesc('featured')->orderBy('name')
+            ->when($search['room_type_id'] ?? null, fn ($query, $type) => $query->where('id', $type))
             ->when($search['category'] ?? null, fn ($query, $category) => $query->where('category', $category))
             ->when($search['amenity'] ?? null, fn ($query, $amenity) => $query->whereJsonContains('amenities', $amenity))
             ->get()->filter(function (stdClass $room) use ($currency, $search, $nights): bool {
@@ -113,7 +120,8 @@ class AccommodationController
 
         return view('accommodation.room', [
             'room' => $room, 'search' => $search + ['room_type_id' => $room->id], 'calendar' => $calendar, 'month' => $first,
-            'related' => $this->bookings->rooms()->where('id', '<>', $room->id)->orderByDesc('featured')->limit(6)->get(),
+            'related' => $this->bookings->roomTypesAvailableNow()
+                ->where('id', '<>', $room->id)->orderByDesc('featured')->limit(6)->get(),
             'rates' => DB::table('accommodation_rates')->where('room_type_id', $room->id)->where('ends_on', '>=', $first->toDateString())->orderBy('starts_on')->get(),
         ]);
     }
@@ -128,7 +136,7 @@ class AccommodationController
         [$title, $kind] = match ($page) {
             'airport-transfers' => ['Airport Pickup & Transfers', 'transfer'], 'kosher-meals' => ['Kosher Meals', 'meal'],
             'packages' => ['Hospitality Packages', 'package'], 'gallery' => ['Nasenyi in Pictures', 'gallery'],
-            'policies' => ['Booking Policies', null], 'faqs' => ['Frequently Asked Questions', 'faq'], 'contact' => ['Accommodation Contact', null],
+            'policies' => ['Booking Policies', null], 'faqs' => ['Frequently Asked Questions', 'faq'],
         };
 
         $category = $request->query('category');
@@ -170,11 +178,26 @@ class AccommodationController
         $stay = $draft['stay'] ?? $request->only(['kind', 'room_type_id', 'package_id', 'check_in', 'check_out', 'currency', 'adults', 'children', 'rooms', 'service_date', 'service_time']) + $this->searchDefaults();
         $kind = $stay['kind'] ?? 'room';
         $package = filled($stay['package_id'] ?? null) ? $this->bookings->catalog('package')->where('id', $stay['package_id'])->first() : null;
+        $rooms = collect();
+        if ($kind === 'room' && $step === 1) {
+            $dates = validator($stay, [
+                'check_in' => ['required', 'date_format:Y-m-d'], 'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
+            ]);
+            if ($dates->passes()) {
+                try {
+                    $nights = $this->bookings->nights($stay['check_in'], $stay['check_out']);
+                    $rooms = $this->bookings->availableRoomTypes($nights)->orderBy('name')->get()
+                        ->reject(fn (stdClass $room): bool => HospitalityPresentation::sample($room->slug));
+                } catch (ValidationException) {
+                    // Visitors can choose a valid stay from the availability search.
+                }
+            }
+        }
 
         return $this->privateView('accommodation.booking', [
             'step' => $step, 'stay' => $stay, 'kind' => $kind, 'guest' => $draft['guest'] ?? [],
             'extras' => ($draft['extras'] ?? []) + $request->only(['meal_id', 'transfer_id']),
-            'rooms' => $this->bookings->rooms()->orderBy('name')->get()->reject(fn (stdClass $room): bool => HospitalityPresentation::sample($room->slug)),
+            'rooms' => $rooms,
             'meals' => $this->bookings->catalog('meal')->orderBy('name')->get(),
             'transfers' => $this->bookings->catalog('transfer')->orderBy('name')->get(),
             'vehicles' => $this->bookings->catalog('vehicle')->orderBy('name')->get(),
@@ -463,7 +486,7 @@ class AccommodationController
     private function guestRules(): array
     {
         return ['name' => ['required', 'string', 'max:150'], 'email' => ['required', 'email', 'max:254'],
-            'phone' => ['required', 'string', 'regex:/^\+[0-9][0-9 ()-]{7,22}$/D'], 'country' => ['nullable', 'string', 'max:100'],
+            'phone' => ['required', 'string', AccommodationBooking::PHONE_RULE], 'country' => ['nullable', 'string', 'max:100'],
             'arrival' => ['nullable', 'string', 'max:120'], 'notes' => ['nullable', 'string', 'max:1500'],
             'dietary' => ['nullable', 'string', 'max:600']];
     }

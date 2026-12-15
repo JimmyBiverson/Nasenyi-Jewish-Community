@@ -41,6 +41,9 @@
             @if($accommodationMenu)
                 <details @if(request()->routeIs('admin.accommodation.*')) open @endif><summary>Accommodation</summary>
                     <a href="{{ route('admin.accommodation.dashboard') }}" @if(request()->routeIs('admin.accommodation.dashboard')) aria-current="page" @endif>Accommodation overview</a>
+                    @if(\App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
+                        <a href="{{ route('admin.accommodation.enquiries.index') }}" @if(request()->routeIs('admin.accommodation.enquiries.*')) aria-current="page" @endif>Accommodation enquiries</a>
+                    @endif
                     @foreach($accommodationMenu as $section => $label)
                         <a href="{{ route('admin.accommodation.section', $section) }}" @if(request()->routeIs('admin.accommodation.section') && request()->route('section')===$section) aria-current="page" @endif>{{ $label }}</a>
                     @endforeach
@@ -51,7 +54,7 @@
                 <a href="{{ route('admin.notifications') }}" @if(request()->routeIs('admin.notifications*')) aria-current="page" @endif>Notifications</a>
                 <a href="{{ route('admin.activity') }}" @if(request()->routeIs('admin.activity')) aria-current="page" @endif>Activity logs</a>
                 <a href="{{ route('admin.donations.index') }}" @if(request()->routeIs('admin.donations.*')) aria-current="page" @endif>Donations</a>
-                <a href="{{ route('admin.inbox.index') }}" @if(request()->routeIs('admin.inbox.*')) aria-current="page" @endif>Inbox</a>
+                <a href="{{ route('admin.inbox.index') }}" @if(request()->routeIs('admin.inbox.*')) aria-current="page" @endif>Website contact inbox</a>
                 <a href="{{ route('admin.settings.edit') }}" @if(request()->routeIs('admin.settings.*')) aria-current="page" @endif>Settings</a>
                 <a href="{{ route('admin.users.index') }}" @if(request()->routeIs('admin.users.*')) aria-current="page" @endif>Accounts</a>
             @endif
@@ -69,7 +72,9 @@
                 <details><summary>Dashboards</summary><div class="profile-menu">@if($websiteStaff)<a href="{{ route('admin.dashboard') }}">Website overview</a>@endif
                     @if(auth()->user()->role === 'admin')<a href="{{ route('admin.analytics') }}">Visitor analytics</a>@endif
                     @if($accommodationMenu)<a href="{{ route('admin.accommodation.dashboard') }}">Accommodation</a>@endif</div></details>
-                @if(auth()->user()->role === 'admin')
+                @if(request()->routeIs('admin.accommodation.*') && \App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
+                    <a href="{{ route('admin.accommodation.dashboard') }}#accommodation-notifications" data-pulse-url="{{ route('admin.accommodation.enquiries.pulse', absolute: false) }}">Accommodation notifications <span class="pill" data-unread>0</span></a>
+                @elseif(auth()->user()->role === 'admin')
                     <a href="{{ route('admin.notifications') }}" data-pulse-url="{{ route('admin.notifications.pulse', absolute: false) }}">Notifications <span class="pill" data-unread>0</span></a>
                 @endif
                 <details><summary>{{ auth()->user()->name }}</summary><div class="profile-menu">

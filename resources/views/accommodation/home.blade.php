@@ -15,7 +15,7 @@
             <section class="ac-wrap ac-section ac-feature" data-ac-reveal>
                 <div class="ac-feature-copy"><p class="ac-kicker">Our accommodation</p><h2>Your Home Away from Home</h2><p>Surrounded by the peaceful rural landscape of Nasenyi, our accommodation offers a place for individual travellers, couples, families and organised groups to rest and reconnect.</p><p>Standard accommodation is <strong>USD 22 per room per night</strong>. Meals and transportation can be arranged separately.</p><a class="ac-button ac-light" href="{{ route('accommodation.rooms') }}">View rooms and suites</a></div>
                 @if($featured->isEmpty())
-                    <div class="ac-panel"><h3>Planning a visit?</h3><p>Room availability will appear here as rooms are published.</p><a class="ac-button" href="{{ route('accommodation.page','contact') }}">Contact the accommodation team</a></div>
+                    <div class="ac-panel"><h3>Planning a visit?</h3><p>Room availability will appear here as rooms are published.</p><a class="ac-button" href="{{ route('accommodation.contact') }}">Contact the accommodation team</a></div>
                 @else
                     @component('accommodation.carousel',['label'=>'featured rooms','columns'=>3,'autoplay'=>$settings['carousel_autoplay']])
                         @foreach($featured as $room)<div class="swiper-slide">@include('accommodation.room-card')</div>@endforeach

@@ -3,6 +3,7 @@
 use App\Jobs\SendAccommodationNotice;
 use App\Jobs\SendVisitorNotifications;
 use App\Services\AccommodationBooking;
+use App\Services\ContactReplies;
 use App\Services\PesapalClient;
 use App\Services\VisitorMetrics;
 use App\Services\WebsiteAlerts;
@@ -17,6 +18,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::call(WebsiteAlerts::retryPending(...))->name('website-alert-email')->everyMinute()->withoutOverlapping();
+Schedule::call(ContactReplies::retryPending(...))->name('contact-reply-email')->everyMinute()->withoutOverlapping()
+    ->when(fn (): bool => Schema::hasTable('contact_replies'));
 
 Schedule::job(new SendVisitorNotifications)->everyMinute()->when(
     fn (): bool => VisitorMetrics::settings()['email']

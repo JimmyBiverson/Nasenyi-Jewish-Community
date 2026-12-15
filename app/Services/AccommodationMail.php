@@ -11,6 +11,10 @@ class AccommodationMail
 {
     private const KEY = 'integration.accommodation.smtp';
 
+    public const COMMUNITY_SENDER = 'Nasenyi Jewish Community';
+
+    public const ACCOMMODATION_SENDER = 'Nasenyi Accommodation';
+
     public function adminStatus(): array
     {
         $settings = $this->settings();
@@ -28,7 +32,7 @@ class AccommodationMail
         ]);
     }
 
-    public function mailer(): Mailer
+    public function mailer(string $senderName = self::ACCOMMODATION_SENDER): Mailer
     {
         $settings = $this->settings();
         if ($settings === []) {
@@ -45,7 +49,7 @@ class AccommodationMail
             'password' => $settings['smtp_password'],
             'timeout' => 12,
         ]);
-        $mailer->alwaysFrom($settings['smtp_from'], config('mail.from.name') ?: 'Nasenyi Accommodation');
+        $mailer->alwaysFrom($settings['smtp_from'], $senderName);
 
         return $mailer;
     }

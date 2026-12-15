@@ -29,6 +29,7 @@ class ContactController extends Controller
         ]);
 
         $message = ContactMessage::create([
+            'channel' => ContactMessage::WEBSITE,
             'name' => $fields['first_name'].' '.$fields['last_name'],
             'email' => $fields['email'],
             'message' => $fields['message'],

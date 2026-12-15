@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Jobs\SendWebsiteAlert;
 use App\Models\CommunityEvent;
+use App\Models\ContactMessage;
 use App\Models\ContentEntry;
 use App\Services\VisitorMetrics;
 use App\Services\WebsiteAlerts;
@@ -11,7 +11,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class StaffToolsController
@@ -29,9 +28,7 @@ class StaffToolsController
     {
         return view('admin.staff-tools', [
             'mode' => 'notifications',
-            'websiteAlerts' => WebsiteAlerts::recent(25),
-            'accommodationNotices' => Schema::hasTable('accommodation_notices')
-                ? DB::table('accommodation_notices')->whereLike('event_key', '%:staff')->latest('id')->limit(15)->get(['booking_id', 'event', 'delivery', 'created_at']) : collect(),
+            'websiteAlerts' => WebsiteAlerts::recent(25, WebsiteAlerts::COMMUNITY_KINDS),
             'rows' => DB::table('visitor_notification_logs as n')->join('visitor_sessions as s', 's.id', '=', 'n.visitor_session_id')
                 ->latest('n.created_at')->orderByDesc('n.id')->paginate(25, ['n.*', 's.country', 's.device', 's.landing', 's.browser', 's.source', 's.exit']),
         ]);
@@ -39,22 +36,19 @@ class StaffToolsController
 
     public function markRead(): RedirectResponse
     {
-        DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->update(['read_at' => now()]);
-        DB::table('website_alerts')->whereNull('read_at')->update(['read_at' => now()]);
-
-        if (Schema::hasTable('accommodation_notices')) {
-            DB::table('accommodation_notices')->whereNull('read_at')->update(['read_at' => now()]);
-        }
+        $now = now();
+        DB::transaction(function () use ($now): void {
+            DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->update(['read_at' => $now]);
+            DB::table('website_alerts')->whereIn('kind', WebsiteAlerts::COMMUNITY_KINDS)->whereNull('read_at')->update(['read_at' => $now]);
+            ContactMessage::where('channel', ContactMessage::WEBSITE)->whereNull('read_at')->update(['read_at' => $now]);
+        });
 
         return back()->with('status', 'Notifications marked as read.');
     }
 
     public function retryEmail(int $alert): RedirectResponse
     {
-        $record = DB::table('website_alerts')->where('id', $alert)->firstOrFail();
-        if (DB::table('website_alerts')->where('id', $alert)->where('delivery', 'failed')->update(['delivery' => 'pending', 'updated_at' => now()])) {
-            SendWebsiteAlert::dispatch($record->event_key);
-        }
+        WebsiteAlerts::retry($alert, WebsiteAlerts::COMMUNITY_KINDS);
 
         return back()->with('status', 'Retry requested for this notification.');
     }
@@ -69,9 +63,9 @@ class StaffToolsController
                 'views' => VisitorMetrics::views($today, $today)->count(),
             ],
             'unread' => DB::table('visitor_notification_logs')->whereIn('kind', ['dashboard', 'pageview'])->whereNull('read_at')->count()
-                + DB::table('website_alerts')->whereNull('read_at')->count(),
+                + DB::table('website_alerts')->whereIn('kind', WebsiteAlerts::COMMUNITY_KINDS)->whereNull('read_at')->count(),
             'active' => DB::table('visitor_sessions')->where('last_seen', '>=', now()->subMinutes(5))->distinct()->count('visitor_id'),
-            'website' => WebsiteAlerts::recent(5)->map(fn ($alert) => [
+            'website' => WebsiteAlerts::recent(5, WebsiteAlerts::COMMUNITY_KINDS)->map(fn ($alert) => [
                 'label' => $alert->label, 'url' => WebsiteAlerts::url($alert),
                 'delivery' => $alert->delivery, 'time' => AnalyticsController::time($alert->created_at).' EAT',
             ]),

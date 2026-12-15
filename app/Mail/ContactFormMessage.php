@@ -13,13 +13,14 @@ class ContactFormMessage extends Mailable
 {
     use SerializesModels;
 
-    public function __construct(public ContactMessage $contact) {}
+    public function __construct(public ContactMessage $contact, public string $recordUrl) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
             replyTo: [new Address($this->contact->email, $this->contact->name)],
-            subject: 'New Nasenyi community website message',
+            subject: $this->contact->channel === ContactMessage::ACCOMMODATION
+                ? 'New Nasenyi Accommodation enquiry' : 'New Nasenyi community website message',
         );
     }
 

@@ -18,7 +18,7 @@ Route::post('/visitor-analytics', VisitorTrackingController::class)
 Route::get('/about', fn () => redirect()->to(url('about-us').'/', 301));
 Route::get('/updates', [SiteController::class, 'updates'])->name('site.updates');
 Route::get('/contact-us', [ContactController::class, 'show'])->name('site.contact');
-Route::post('/contact-us', [ContactController::class, 'store'])->middleware('throttle:5,1')->name('site.contact.store');
+Route::post('/contact-us', [ContactController::class, 'store'])->middleware('throttle:5,1,community-contact')->name('site.contact.store');
 Route::get('/donation-history', [SiteController::class, 'gallery'])->name('site.gallery');
 Route::get('/gallery', fn () => redirect()->to(url('donation-history').'/', 301));
 Route::get('/events', [SiteController::class, 'events'])->name('site.events');

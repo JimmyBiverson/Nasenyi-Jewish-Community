@@ -45,18 +45,9 @@
                     @forelse($items as $item)
                         <details class="ac-panel"><summary>{{ $item->name }}</summary><p>{{ $item->description }}</p></details>
                     @empty
-                        <p>For answers about your visit, <a href="{{ route('accommodation.page','contact') }}">contact the accommodation team</a>.</p>
+                        <p>For answers about your visit, <a href="{{ route('accommodation.contact') }}">contact the accommodation team</a>.</p>
                     @endforelse
                 </div>
-                @break
-            @case('contact')
-                <section class="ac-panel"><h2>Speak to the accommodation team</h2>
-                    <p>Nasenyi Jewish Community Limited by Guarantee<br>Nasenyi, Mugiti Sub-county<br>Budaka District, Uganda</p>
-                    @php($email = $settings['contact_email'] ?: 'info@nasenyijewishcommunity.or.ug')
-                    <p><a href="mailto:{{ $email }}">{{ $email }}</a></p>
-                    @if($settings['contact_phone'])<p><a href="tel:{{ preg_replace('/[^+0-9]/','',$settings['contact_phone']) }}">{{ $settings['contact_phone'] }}</a></p>@endif
-                    <a class="ac-button" href="{{ route('site.contact') }}">Open the community contact form</a>
-                </section>
                 @break
         @endswitch
     </div>

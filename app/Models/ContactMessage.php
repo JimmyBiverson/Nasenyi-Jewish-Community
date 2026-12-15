@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'email', 'message', 'read_at'])]
+#[Fillable(['name', 'email', 'message', 'channel', 'phone', 'read_at'])]
 class ContactMessage extends Model
 {
+    public const WEBSITE = 'website';
+
+    public const ACCOMMODATION = 'accommodation';
+
     /** @use HasFactory<ContactMessageFactory> */
     use HasFactory;
 
