@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendAccommodationEnquiryAcknowledgement;
 use App\Models\ContactMessage;
 use App\Services\ContactReplies;
 use App\Services\WebsiteAlerts;
@@ -11,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class InboxController extends Controller
@@ -65,6 +67,25 @@ class InboxController extends Controller
         ContactReplies::submit($request, ['contact_message_id' => $message->id]);
 
         return to_route($inbox['route'].'.show', $message)->with('status', 'Reply queued for delivery.');
+    }
+
+    public function resendEnquiryReference(Request $request, ContactMessage $message): RedirectResponse
+    {
+        $inbox = $this->inbox($request, $message);
+        SendAccommodationEnquiryAcknowledgement::dispatch($message->id);
+
+        return to_route($inbox['route'].'.show', $message)->with('status', 'Enquiry reference email queued for delivery.');
+    }
+
+    public function findEnquiry(Request $request): RedirectResponse
+    {
+        $inbox = $this->inbox($request);
+        $data = $request->validate(['enquiry_reference' => ['required', 'string', 'regex:/\AENQ-[0-9a-f]{24}\z/i']]);
+        $message = ContactMessage::where('channel', $inbox['channel'])->where('enquiry_reference', Str::upper($data['enquiry_reference']))->first();
+
+        return $message === null
+            ? to_route($inbox['route'].'.index')->withErrors(['enquiry_reference' => 'No enquiry matches that reference.'])
+            : to_route($inbox['route'].'.show', $message);
     }
 
     public function destroy(Request $request, ContactMessage $message): RedirectResponse

@@ -5,6 +5,12 @@
             @csrf
             <h2>{{ $kind === 'package' ? 'Plan your journey' : 'Tell us about your plans' }}</h2>
             @include('accommodation.errors')
+            @if(session('enquiry_reference'))
+                <section class="ac-feedback" aria-label="Enquiry reference">
+                    <p>Your enquiry reference is <strong>{{ session('enquiry_reference') }}</strong>. Save it to check for feedback.</p>
+                    <a href="{{ route('accommodation.manage') }}#track-enquiry">Track your enquiry</a>
+                </section>
+            @endif
             <div class="ac-form-grid">
                 <label>Full name<input name="name" autocomplete="name" maxlength="200" required value="{{ old('name') }}"></label>
                 <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required value="{{ old('email') }}"></label>

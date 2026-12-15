@@ -37,7 +37,8 @@ class AccommodationTest extends TestCase
         $type = $this->room(2);
         $stay = $this->stay($type);
 
-        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('Available for your dates');
+        $this->get(route('accommodation.rooms', $stay))->assertStatus(303)->assertRedirectToRoute('accommodation.rooms');
+        $this->get(route('accommodation.rooms'))->assertOk()->assertSee('Available for your dates');
         $this->get(route('accommodation.room', 'garden-stay'))->assertOk()->assertSee('Check availability and book');
         $this->post(route('accommodation.advance'), $stay + ['step' => 1])->assertRedirect();
         $this->post(route('accommodation.advance'), $this->guest() + ['step' => 2])->assertRedirect();
@@ -65,7 +66,7 @@ class AccommodationTest extends TestCase
         $this->get(route('accommodation.policy.download'))->assertOk()->assertSee('Future bookings only.');
         $this->post(route('accommodation.reserve'), ['payment' => 'arrival', 'terms' => '1'])->assertRedirect();
         $this->assertDatabaseCount('accommodation_bookings', 1);
-        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
+        $this->get(route('accommodation.rooms'))->assertOk()->assertSee('No rooms available for these dates');
     }
 
     public function test_overlapping_holds_are_refused_departure_is_not_occupied_and_expiry_releases_rooms(): void
@@ -88,6 +89,56 @@ class AccommodationTest extends TestCase
         $service->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
         $this->assertDatabaseHas('accommodation_bookings', ['id' => $one->id, 'status' => 'expired']);
         $this->assertDatabaseMissing('accommodation_nights', ['booking_id' => $one->id]);
+    }
+
+    public function test_room_search_preserves_filters_without_exposing_them_in_the_url(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-15 12:00', AccommodationBooking::ZONE));
+        $garden = $this->room(1, ['category' => 'Garden', 'amenities' => json_encode(['Private bathroom'])]);
+        $this->room(2, [
+            'slug' => 'family-main', 'name' => 'Family main', 'category' => 'Family', 'capacity' => 4,
+            'amenities' => json_encode(['Complimentary Wi-Fi']), 'prices' => json_encode(['USD' => 7500, 'UGX' => 290000]), 'featured' => false,
+        ]);
+        $this->room(1, [
+            'slug' => 'study-cottage', 'name' => 'Study cottage', 'category' => 'Study',
+            'prices' => json_encode(['USD' => 3500]), 'featured' => false,
+        ]);
+        DB::table('accommodation_rates')->insert([
+            'room_type_id' => $garden, 'name' => 'December rate', 'starts_on' => '2026-12-16', 'ends_on' => '2026-12-17',
+            'prices' => json_encode(['USD' => 4025]),
+        ]);
+        $dates = ['check_in' => '2026-12-16', 'check_out' => '2026-12-17', 'adults' => 2, 'children' => 0, 'rooms' => 1, 'currency' => 'USD'];
+        $this->get(route('accommodation.rooms', $dates + ['sort' => 'featured', 'view' => 'list', 'email' => 'private@example.test']))
+            ->assertStatus(303)->assertRedirectToRoute('accommodation.rooms');
+        $this->get(route('accommodation.rooms'))->assertOk()->assertSee('3 room types')
+            ->assertSee('USD 40.25')->assertSee('2026-12-16 to 2026-12-17')->assertDontSee('private@example.test');
+
+        $filter = route('accommodation.rooms.filter');
+        $results = route('accommodation.rooms');
+        $this->post($filter, $dates + ['category' => 'Garden', 'amenity' => 'Private bathroom', 'min_price' => '40.25', 'max_price' => '40.25', 'view' => 'grid'])
+            ->assertStatus(303)->assertRedirect($results)->assertSessionHasNoErrors();
+        $this->get($results)->assertOk()->assertSee('Garden stay')->assertDontSee('Family main')->assertDontSee('Study cottage')
+            ->assertSee('ac-room-list ac-grid', false)->assertSee('name="check_in" value="2026-12-16"', false);
+        $this->post($filter, $dates + ['category' => 'Garden', 'amenity' => 'Complimentary Wi-Fi'])->assertSessionHasNoErrors();
+        $this->get($results)->assertSee('No rooms available for these dates');
+
+        $this->post($filter, $dates + ['sort' => 'price_low'])->assertSessionHasNoErrors();
+        $this->get($results)->assertSeeInOrder(['Study cottage', 'Garden stay', 'Family main']);
+        $this->post($filter, $dates + ['sort' => 'price_high'])->assertSessionHasNoErrors();
+        $this->get($results)->assertSeeInOrder(['Family main', 'Garden stay', 'Study cottage']);
+        $this->post($filter, array_replace($dates, ['currency' => 'UGX', 'children' => 2, 'rooms' => 2]) + [
+            'price_currency' => 'USD', 'min_price' => '40.25', 'max_price' => '75.25',
+        ])->assertSessionHasNoErrors();
+        $this->get($results)->assertSee('Family main')->assertSee('UGX 290,000')->assertDontSee('Garden stay')->assertDontSee('Study cottage');
+        $this->post($filter, array_replace($dates, ['adults' => 1, 'children' => 3]))->assertSessionHasNoErrors();
+        $this->get($results)->assertSee('Family main')->assertDontSee('Garden stay');
+
+        $this->post($filter, $dates + ['min_price' => 90, 'max_price' => 40])->assertRedirect($results)->assertSessionHasErrors('max_price');
+        $this->post($filter, array_replace($dates, ['check_out' => '2027-03-01']))->assertRedirect($results)->assertSessionHasErrors('check_out');
+        $this->get($results.'?page[]=2')->assertRedirect($results);
+        $this->get($results.'?page=99')->assertRedirect($results);
+        $this->post(route('accommodation.rooms.reset'))->assertRedirect($results);
+        $this->get($results)->assertSee('3 room types');
     }
 
     public function test_server_verifies_pesapal_amount_and_records_deposit_only_once(): void
@@ -168,7 +219,7 @@ class AccommodationTest extends TestCase
         $dates = ['start' => '2026-12-13', 'end' => '2026-12-15', 'reason' => 'Maintenance'];
         $stay = $this->stay($type, ['rooms' => 1]);
         $this->post($path, $dates + ['action' => 'block'])->assertSessionHasNoErrors();
-        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
+        $this->followingRedirects()->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates');
         $this->post($path, $dates + ['action' => 'release'])->assertSessionHasNoErrors();
         $booking = app(AccommodationBooking::class)->reserve($stay, $this->guest(), [], (string) Str::uuid(), []);
         $this->get(route('admin.accommodation.booking', $booking->id))->assertOk();
@@ -444,6 +495,68 @@ class AccommodationTest extends TestCase
         $this->get(route('admin.inbox.index'))->assertForbidden();
     }
 
+    public function test_private_transfer_and_shabbat_enquiries_can_be_tracked_and_replied_to(): void
+    {
+        $arrival = now(AccommodationBooking::ZONE)->addWeek()->toDateString();
+        $examples = [
+            ['transfer', 'private', 'transfer@example.test', ['origin' => 'Entebbe', 'destination' => 'Nasenyi', 'time' => '14:30']],
+            ['package', 'shabbat-weekend', 'shabbat@example.test', ['duration' => 3, 'services' => ['Accommodation']]],
+        ];
+
+        foreach ($examples as [$kind, $selection, $email, $extra]) {
+            $parameters = compact('kind', 'selection');
+            $this->get(route('accommodation.enquiry.show', $parameters))->assertOk()->assertSee('Send enquiry');
+            $response = $this->post(route('accommodation.enquiry.store', $parameters), $extra + [
+                'email' => $email, 'arrival' => $arrival, 'guests' => 2, 'details' => "Guest request for {$selection}.",
+            ] + $this->guest());
+            $enquiry = ContactMessage::where('email', $email)->firstOrFail();
+            $response->assertRedirectToRoute('accommodation.enquiry.show', $parameters)->assertSessionHas('enquiry_reference', $enquiry->enquiry_reference);
+            self::assertMatchesRegularExpression('/^ENQ-[A-F0-9]{24}$/', $enquiry->enquiry_reference);
+            $this->get(route('accommodation.enquiry.show', $parameters))->assertSee($enquiry->enquiry_reference);
+        }
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('accommodation_bookings', 0);
+        $first = ContactMessage::where('email', 'transfer@example.test')->firstOrFail();
+        $second = ContactMessage::where('email', 'shabbat@example.test')->firstOrFail();
+        $track = route('accommodation.enquiry.track');
+        $access = route('accommodation.enquiry.access');
+        $manage = route('accommodation.manage').'#track-enquiry';
+        $this->get($track)->assertRedirect($manage);
+        $this->post($access, ['enquiry_reference' => $first->enquiry_reference, 'enquiry_email' => $second->email])
+            ->assertRedirect($manage)->assertSessionHasErrors('enquiry_reference');
+        $this->get($track)->assertRedirect($manage);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->post(route('admin.accommodation.enquiries.find'), ['enquiry_reference' => $first->enquiry_reference])
+            ->assertRedirectToRoute('admin.accommodation.enquiries.show', $first);
+        $this->get(route('admin.accommodation.enquiries.show', $first))->assertOk()->assertSee($first->enquiry_reference)->assertSee('Nasenyi');
+        $this->post(route('admin.accommodation.enquiries.reference', $first))->assertSessionHas('status', 'Enquiry reference email queued for delivery.');
+        $this->post(route('admin.accommodation.enquiries.reply', $first), [
+            'reply_key' => (string) Str::uuid(), 'reply' => 'We can arrange a driver for your visit.',
+        ])->assertSessionHasNoErrors();
+        $this->post(route('admin.logout'))->assertRedirect();
+
+        $this->post($access, ['enquiry_reference' => strtolower($first->enquiry_reference), 'enquiry_email' => $first->email])
+            ->assertStatus(303)->assertRedirect($track);
+        $this->get($track)->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow')->assertSee($first->enquiry_reference)
+            ->assertSee('Guest request for private.')->assertSee('We can arrange a driver for your visit.')->assertDontSee($second->enquiry_reference);
+        $this->post(route('accommodation.enquiry.close'))->assertRedirect($manage);
+        $this->get($track)->assertRedirect($manage);
+        $this->post($access, ['enquiry_reference' => $second->enquiry_reference, 'enquiry_email' => $second->email])->assertRedirect($track);
+        $this->get($track)->assertSee('Awaiting reply')->assertSee('Guest request for shabbat-weekend.')->assertDontSee('We can arrange a driver');
+        $this->travel(31)->minutes();
+        $this->get($track)->assertRedirect($manage);
+
+        $emails = Mail::mailer()->getSymfonyTransport()->messages()->map(fn ($message) => $message->getOriginalMessage());
+        self::assertCount(2, $emails->filter(fn ($email) => $email->getTo()[0]->getAddress() === WebsiteAlerts::INBOX));
+        self::assertCount(2, $emails->filter(fn ($email) => $email->getTo()[0]->getAddress() === $first->email
+            && str_contains((string) $email->getTextBody(), 'Enquiry reference: '.$first->enquiry_reference)));
+        self::assertTrue($emails->contains(fn ($email) => $email->getTo()[0]->getAddress() === $second->email
+            && str_contains((string) $email->getTextBody(), $second->enquiry_reference)));
+        self::assertTrue($emails->contains(fn ($email) => $email->getSubject() === 'Nasenyi Accommodation — Enquiry '.$first->enquiry_reference
+            && $email->getTextBody() === 'We can arrange a driver for your visit.'));
+    }
+
     public function test_staff_reservations_hide_occupied_rooms_and_release_them_at_checkout(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-12-11 10:00', AccommodationBooking::ZONE));
@@ -458,7 +571,7 @@ class AccommodationTest extends TestCase
         $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('website.0.url', route('admin.accommodation.booking', $booking->id, absolute: false));
 
         $this->get(route('accommodation.home'))->assertOk()->assertDontSee('Garden stay');
-        $this->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates')->assertDontSee('Garden stay');
+        $this->followingRedirects()->get(route('accommodation.rooms', $stay))->assertOk()->assertSee('No rooms available for these dates')->assertDontSee('Garden stay');
         $this->get(route('accommodation.booking', $stay))->assertOk()->assertDontSee('Garden stay');
         $this->get(route('admin.accommodation.section', 'inventory'))->assertOk()->assertSee('Reserved')->assertSee($booking->reference);
         $this->get(route('admin.accommodation.booking', $booking->id))->assertSee($this->guest()['email']);
@@ -467,7 +580,7 @@ class AccommodationTest extends TestCase
         $this->assertDatabaseHas('contact_replies', ['accommodation_booking_id' => $booking->id, 'delivery' => 'sent']);
 
         $next = array_replace($stay, ['check_in' => '2026-12-13', 'check_out' => '2026-12-14']);
-        $this->get(route('accommodation.rooms', $next))->assertOk()->assertSee('Garden stay');
+        $this->followingRedirects()->get(route('accommodation.rooms', $next))->assertOk()->assertSee('Garden stay');
         $this->travelTo(CarbonImmutable::parse('2026-12-13 10:59', AccommodationBooking::ZONE));
         $this->get(route('accommodation.home'))->assertOk()->assertDontSee('Garden stay');
         $this->get(route('admin.accommodation.section', 'inventory'))->assertOk()->assertSee($booking->reference);
@@ -516,14 +629,14 @@ class AccommodationTest extends TestCase
         SiteSetting::factory()->create(['key' => 'accommodation', 'value' => json_encode($values + ['notice_email' => false])]);
     }
 
-    private function room(int $units = 1): int
+    private function room(int $units = 1, array $overrides = []): int
     {
-        $id = DB::table('accommodation_room_types')->insertGetId([
+        $id = DB::table('accommodation_room_types')->insertGetId($overrides + [
             'slug' => 'garden-stay', 'name' => 'Garden stay', 'description' => 'A published test room.', 'capacity' => 2,
             'prices' => json_encode(['USD' => 4000, 'UGX' => 150000]), 'published' => true, 'featured' => true,
         ]);
         foreach (range(1, $units) as $unit) {
-            DB::table('accommodation_rooms')->insert(['room_type_id' => $id, 'label' => 'G-'.$unit, 'status' => 'ready']);
+            DB::table('accommodation_rooms')->insert(['room_type_id' => $id, 'label' => ($overrides['slug'] ?? 'G').'-'.$unit, 'status' => 'ready']);
         }
 
         return $id;

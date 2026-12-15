@@ -43,7 +43,8 @@
                         @foreach($calendar as $number=>$available)<span @class(['ac-free'=>$available,'ac-full'=>!$available]) aria-label="{{ $number }} {{ $available?'available':'unavailable' }}">{{ $number }}</span>@endforeach
                     </div>
                     <p class="ac-muted">Green dates have a room available. Final availability depends on your stay and party size.</p>
-                    @include('accommodation.search',['action'=>route('accommodation.booking'),'formId'=>'room-availability','searchTitle'=>'Your stay','searchButton'=>'Continue to booking'])
+                    @include('accommodation.errors')
+                    @include('accommodation.search',['bookRoom'=>true,'formId'=>'room-availability','searchTitle'=>'Your stay','searchButton'=>'Continue to booking'])
                     @endif
                 </section>
             </aside>

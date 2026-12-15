@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,6 +26,11 @@ use Throwable;
 
 class AccommodationController
 {
+    private const ROOM_FILTERS = [
+        'check_in', 'check_out', 'adults', 'children', 'rooms', 'currency', 'room_type_id',
+        'category', 'amenity', 'min_price', 'max_price', 'sort', 'view',
+    ];
+
     public function __construct(private AccommodationBooking $bookings, private AccommodationPayments $payments) {}
 
     public function home(): View
@@ -43,58 +49,133 @@ class AccommodationController
         ]);
     }
 
-    public function rooms(Request $request): View
+    public function rooms(Request $request): Response|RedirectResponse
     {
-        $search = $request->validate($this->stayRules(false) + [
-            'category' => ['nullable', 'string', 'max:100'], 'amenity' => ['nullable', 'string', 'max:100'],
-            'min_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'max_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
-            'sort' => ['nullable', 'in:price_low,price_high,featured'], 'view' => ['nullable', 'in:list,grid'],
-        ]) + $this->searchDefaults();
-        $dated = filled($request->query('check_in')) && filled($request->query('check_out'));
+        if (array_diff(array_keys($request->query()), ['page']) !== []) {
+            $legacyFilters = Arr::only($request->query(), self::ROOM_FILTERS);
+
+            return $legacyFilters === [] ? to_route('accommodation.rooms') : $this->saveRoomSearch($request, $legacyFilters);
+        }
+        $page = filter_var($request->query('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+        if ($page === false) {
+            return to_route('accommodation.rooms');
+        }
+        $preferences = $this->roomSearchPreferences($request);
+        $dated = isset($preferences['check_in'], $preferences['check_out']);
+        $search = $preferences + $this->searchDefaults();
         $nights = $dated ? $this->bookings->nights($search['check_in'], $search['check_out']) : [];
         $currency = $search['currency'];
+        $multiplier = 10 ** Donation::CURRENCY_DECIMALS[$currency];
+        $minimum = isset($search['min_price']) ? (int) round($search['min_price'] * $multiplier) : 0;
+        $maximum = isset($search['max_price']) ? (int) round($search['max_price'] * $multiplier) : PHP_INT_MAX;
         $roomTypes = $dated ? $this->bookings->availableRoomTypes($nights) : $this->bookings->roomTypesAvailableNow();
-        $available = $roomTypes->orderByDesc('featured')->orderBy('name')
+        $available = $roomTypes->whereNotIn('slug', HospitalityPresentation::ROOM_PREVIEWS)->orderByDesc('featured')->orderBy('name')
             ->when($search['room_type_id'] ?? null, fn ($query, $type) => $query->where('id', $type))
             ->when($search['category'] ?? null, fn ($query, $category) => $query->where('category', $category))
             ->when($search['amenity'] ?? null, fn ($query, $amenity) => $query->whereJsonContains('amenities', $amenity))
-            ->get()->filter(function (stdClass $room) use ($currency, $search, $nights): bool {
+            ->get()->filter(function (stdClass $room) use ($currency, $search, $nights, $minimum, $maximum): bool {
                 $price = AccommodationBooking::decode($room->prices)[$currency] ?? null;
-                if ($price === null) {
+                $unitCount = $nights === []
+                    ? $this->bookings->unitsAvailableNow()->where('room.room_type_id', $room->id)->count()
+                    : $this->bookings->units($room->id, $nights)->count();
+                if ($price === null || $unitCount < $search['rooms']
+                    || $room->capacity * $search['rooms'] < $search['adults'] + $search['children']) {
                     return false;
                 }
                 if ($nights !== []) {
-                    if (! $this->bookings->canStay($room, $search, $nights) || $this->bookings->units($room->id, $nights)->count() < $search['rooms']) {
+                    if (! $this->bookings->canStay($room, $search, $nights)) {
                         return false;
                     }
                     $rates = $this->bookings->nightlyRates($room, $nights, $currency);
                     $price = intdiv(array_sum($rates), count($nights));
                 }
                 $room->display_price = $price;
-                $multiplier = 10 ** Donation::CURRENCY_DECIMALS[$currency];
 
-                return (! isset($search['min_price']) || $price >= $search['min_price'] * $multiplier)
-                    && (! isset($search['max_price']) || $price <= $search['max_price'] * $multiplier);
+                return $price >= $minimum && $price <= $maximum;
             });
         $available = match ($search['sort'] ?? null) {
             'price_low' => $available->sortBy('display_price'), 'price_high' => $available->sortByDesc('display_price'), default => $available,
         };
-        $page = max(1, $request->integer('page', 1));
+        $lastPage = max(1, (int) ceil($available->count() / 9));
+        if ($page > $lastPage) {
+            return to_route('accommodation.rooms', $lastPage > 1 ? ['page' => $lastPage] : []);
+        }
         $roomPage = new LengthAwarePaginator($available->forPage($page, 9)->values(), $available->count(), 9, $page, ['path' => $request->url()]);
-        $roomPage->withQueryString();
+        $catalog = $this->bookings->rooms()->whereNotIn('slug', HospitalityPresentation::ROOM_PREVIEWS)->get(['category', 'amenities']);
 
-        return view('accommodation.rooms', [
+        return response()->view('accommodation.rooms', [
             'search' => $search, 'dated' => $dated, 'rooms' => $roomPage,
-            'featured' => $available->where('featured', true)->take(9),
-            'categories' => $this->bookings->rooms()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
-            'amenities' => $this->bookings->rooms()->pluck('amenities')->flatMap(fn ($json) => AccommodationBooking::decode($json))->unique()->sort()->values(),
-        ]);
+            'featured' => ($search['sort'] ?? 'featured') === 'featured' ? $available->where('featured', true)->take(9) : collect(),
+            'categories' => $catalog->pluck('category')->filter()->unique()->sort()->values(),
+            'amenities' => $catalog->pluck('amenities')->flatMap(fn ($json) => AccommodationBooking::decode($json))->unique()->sort()->values(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function filterRooms(Request $request): RedirectResponse
+    {
+        $input = $request->only(self::ROOM_FILTERS);
+        if ($request->filled('price_currency') && ($input['currency'] ?? null) !== $request->input('price_currency')) {
+            unset($input['min_price'], $input['max_price']);
+        }
+
+        return $this->saveRoomSearch($request, $input);
+    }
+
+    public function resetRoomSearch(Request $request): RedirectResponse
+    {
+        $request->session()->forget('accommodation.room_search');
+
+        return to_route('accommodation.rooms', status: 303);
+    }
+
+    private function roomSearchPreferences(Request $request): array
+    {
+        $filters = $request->session()->get('accommodation.room_search', []);
+        if (isset($filters['check_in']) && $filters['check_in'] < CarbonImmutable::today(AccommodationBooking::ZONE)->toDateString()) {
+            unset($filters['check_in'], $filters['check_out']);
+            $request->session()->put('accommodation.room_search', $filters);
+        }
+
+        return $filters;
+    }
+
+    private function saveRoomSearch(Request $request, array $input): RedirectResponse
+    {
+        $currency = $input['currency'] ?? $this->searchDefaults()['currency'];
+        $precision = $currency === 'UGX' ? 0 : 2;
+        $priceRules = ['nullable', 'numeric', 'decimal:0,'.$precision, 'min:0', 'max:999999999'];
+        $rules = Arr::only($this->stayRules(false), ['check_in', 'check_out', 'adults', 'children', 'rooms', 'currency', 'room_type_id']) + [
+            'category' => ['nullable', 'string', 'max:100'], 'amenity' => ['nullable', 'string', 'max:100'],
+            'min_price' => $priceRules,
+            'max_price' => [...$priceRules, Rule::when(filled($input['min_price'] ?? null), ['gte:min_price'])],
+            'sort' => ['nullable', 'in:price_low,price_high,featured'], 'view' => ['nullable', 'in:list,grid'],
+        ];
+
+        try {
+            $filters = array_filter(validator($input, $rules)->validate(), fn ($value) => $value !== null && $value !== '');
+            $party = $filters + $this->searchDefaults();
+            if (isset($filters['check_in'], $filters['check_out'])) {
+                $this->bookings->nights($filters['check_in'], $filters['check_out']);
+            }
+            if ($party['rooms'] > $party['adults']) {
+                throw ValidationException::withMessages(['rooms' => 'Include at least one adult for each room.']);
+            }
+        } catch (ValidationException $exception) {
+            $old = array_filter(Arr::only($input, array_keys($rules)), is_scalar(...));
+
+            return to_route('accommodation.rooms', status: 303)->withErrors($exception->errors())->withInput($old);
+        }
+
+        $request->session()->put('accommodation.room_search', $filters);
+
+        return to_route('accommodation.rooms', status: 303);
     }
 
     public function room(Request $request, string $slug): View
     {
         $room = $this->bookings->rooms()->where('slug', $slug)->firstOrFail();
-        $search = $request->validate($this->stayRules(false)) + $this->searchDefaults();
+        $preferences = Arr::only($this->roomSearchPreferences($request), ['check_in', 'check_out', 'adults', 'children', 'rooms', 'currency']);
+        $search = $request->validate($this->stayRules(false)) + $preferences + $this->searchDefaults();
         $calendarStart = CarbonImmutable::today(AccommodationBooking::ZONE);
         $month = $request->query('month');
         if (is_string($month) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/D', $month)) {
@@ -119,7 +200,7 @@ class AccommodationController
         }
 
         return view('accommodation.room', [
-            'room' => $room, 'search' => $search + ['room_type_id' => $room->id], 'calendar' => $calendar, 'month' => $first,
+            'room' => $room, 'search' => ['room_type_id' => $room->id] + $search, 'calendar' => $calendar, 'month' => $first,
             'related' => $this->bookings->roomTypesAvailableNow()
                 ->where('id', '<>', $room->id)->orderByDesc('featured')->limit(6)->get(),
             'rates' => DB::table('accommodation_rates')->where('room_type_id', $room->id)->where('ends_on', '>=', $first->toDateString())->orderBy('starts_on')->get(),

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'email', 'message', 'channel', 'phone', 'read_at'])]
+#[Fillable(['name', 'email', 'message', 'channel', 'phone', 'read_at', 'enquiry_reference'])]
 class ContactMessage extends Model
 {
     public const WEBSITE = 'website';
@@ -16,6 +16,11 @@ class ContactMessage extends Model
 
     /** @use HasFactory<ContactMessageFactory> */
     use HasFactory;
+
+    public static function newEnquiryReference(): string
+    {
+        return 'ENQ-'.strtoupper(bin2hex(random_bytes(12)));
+    }
 
     protected function casts(): array
     {

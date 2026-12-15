@@ -11,10 +11,12 @@ Route::prefix('admin/accommodation')->name('admin.accommodation.')->middleware([
         Route::post('notifications/read', 'markNotificationsRead')->name('notifications.read');
         Route::post('notifications/{alert}/retry-email', 'retryNotificationEmail')->whereNumber('alert')->middleware('throttle:10,1,accommodation-alert-retry')->name('notifications.retry-email');
         Route::get('enquiries', [InboxController::class, 'index'])->name('enquiries.index');
+        Route::post('enquiries/find', [InboxController::class, 'findEnquiry'])->name('enquiries.find');
         Route::get('enquiries/pulse', [InboxController::class, 'pulse'])->middleware('throttle:120,1,accommodation-enquiries-pulse')->name('enquiries.pulse');
         Route::get('enquiries/{message}', [InboxController::class, 'show'])->whereNumber('message')->name('enquiries.show');
         Route::patch('enquiries/{message}', [InboxController::class, 'update'])->whereNumber('message')->name('enquiries.update');
         Route::post('enquiries/{message}/reply', [InboxController::class, 'reply'])->whereNumber('message')->middleware('throttle:12,1,accommodation-inbox-reply')->name('enquiries.reply');
+        Route::post('enquiries/{message}/reference', [InboxController::class, 'resendEnquiryReference'])->whereNumber('message')->middleware('throttle:6,1,accommodation-enquiry-reference')->name('enquiries.reference');
         Route::delete('enquiries/{message}', [InboxController::class, 'destroy'])->whereNumber('message')->name('enquiries.destroy');
         Route::get('bookings/new', 'createBooking')->name('booking.create');
         Route::post('bookings', 'storeBooking')->name('booking.store');

@@ -3,6 +3,10 @@
 
 **From** {{ $contact->name }} ({{ $contact->email }})
 
+@if($contact->enquiry_reference)
+**Enquiry reference** {{ $contact->enquiry_reference }}
+
+@endif
 @if($contact->phone)
 **Phone** {{ $contact->phone }}
 

@@ -64,7 +64,7 @@ class SendContactReply implements ShouldBeUnique, ShouldQueue
             $recipient = $contact->email;
             $accommodation = $contact->channel === ContactMessage::ACCOMMODATION;
             $sender = $accommodation ? AccommodationMail::ACCOMMODATION_SENDER : AccommodationMail::COMMUNITY_SENDER;
-            $subject = $sender.($accommodation ? ' — Enquiry #' : ' — Website message #').$contact->id;
+            $subject = $accommodation ? "{$sender} — Enquiry {$contact->enquiry_reference}" : "{$sender} — Website message #{$contact->id}";
         }
 
         if (! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {

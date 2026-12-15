@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('accommodation')->name('accommodation.')->controller(AccommodationController::class)->group(function (): void {
     Route::get('/', 'home')->name('home');
     Route::get('rooms', 'rooms')->name('rooms');
+    Route::post('rooms', 'filterRooms')->name('rooms.filter');
+    Route::post('rooms/reset', 'resetRoomSearch')->name('rooms.reset');
     Route::get('rooms/{slug}', 'room')->name('room');
     Route::get('packages/{slug}', 'package')->name('package');
     Route::get('journeys/{slug}', 'journey')->name('journey');
@@ -27,6 +29,9 @@ Route::prefix('accommodation')->name('accommodation.')->controller(Accommodation
     Route::get('booking/callback', 'callback')->middleware('throttle:120,1,accommodation-callback')->name('callback');
     Route::get('booking/ipn', 'ipn')->middleware('throttle:120,1,accommodation-ipn')->name('ipn');
     Route::get('manage-booking', 'manage')->name('manage');
+    Route::get('manage-booking/enquiry', [AccommodationEnquiryController::class, 'track'])->name('enquiry.track');
+    Route::post('manage-booking/enquiry', [AccommodationEnquiryController::class, 'openTracking'])->middleware('throttle:8,1,accommodation-enquiry-access')->name('enquiry.access');
+    Route::post('manage-booking/enquiry/close', [AccommodationEnquiryController::class, 'closeTracking'])->name('enquiry.close');
     Route::post('manage-booking', 'lookup')->middleware('throttle:5,1,accommodation-lookup')->name('lookup');
     Route::post('manage-booking/request', 'requestChange')->middleware(['signed:relative', 'throttle:6,1,accommodation-change'])->name('request');
     Route::post('manage-booking/add-on/quote', 'previewAddOn')->middleware(['signed:relative', 'throttle:12,1,accommodation-addon-quote'])->name('addon.quote');
