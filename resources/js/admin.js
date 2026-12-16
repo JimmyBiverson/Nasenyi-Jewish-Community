@@ -51,8 +51,12 @@ if (shell && toggle) {
     mobile.addEventListener('change', ({ matches }) => setClosed(matches));
     toggle.addEventListener('click', () => setClosed(!shell.hasAttribute('data-sidebar-closed')));
 }
-const pulse = document.querySelector('[data-pulse-url]');
-if (pulse) {
+for (const pulse of document.querySelectorAll('[data-pulse-url]')) {
+    const accommodation = pulse.dataset.pulseScope === 'accommodation';
+    const submissions = document.querySelector(accommodation
+        ? '[data-website-alerts="accommodation"]'
+        : '[data-website-alerts]:not([data-website-alerts="accommodation"])');
+    const feed = accommodation ? null : document.querySelector('[data-live-feed]');
     let refreshing = false;
     let feedSignature = '';
     let websiteSignature = '';
@@ -65,26 +69,33 @@ if (pulse) {
             if (!response.ok) return;
             const { unread, active, recent, today, website } = await response.json();
             pulse.querySelector('[data-unread]').textContent = unread;
-            document.querySelectorAll('[data-live-active]').forEach((indicator) => { indicator.textContent = active; });
-            document.querySelectorAll('[data-live-visits]').forEach((item) => { item.textContent = number.format(today.visits); });
-            document.querySelectorAll('[data-live-views]').forEach((item) => { item.textContent = number.format(today.views); });
-            const submissions = document.querySelector('[data-website-alerts]');
+            if (today) {
+                document.querySelectorAll('[data-live-active]').forEach((indicator) => { indicator.textContent = active; });
+                document.querySelectorAll('[data-live-visits]').forEach((item) => { item.textContent = number.format(today.visits); });
+                document.querySelectorAll('[data-live-views]').forEach((item) => { item.textContent = number.format(today.views); });
+            }
             const currentWebsite = JSON.stringify(website);
             if (submissions && Array.isArray(website) && currentWebsite !== websiteSignature && !submissions.contains(document.activeElement)) {
                 websiteSignature = currentWebsite;
-                submissions.replaceChildren(...website.map((entry) => {
-                    const item = document.createElement('div');
-                    item.className = 'notification-row';
-                    const link = document.createElement('a');
-                    link.href = entry.url;
-                    link.textContent = entry.label;
-                    const detail = document.createElement('p');
-                    detail.textContent = 'Email ' + entry.delivery + ' · ' + entry.time;
-                    item.append(link, detail);
-                    return item;
-                }));
+                if (!website.length && accommodation) {
+                    const empty = document.createElement('p');
+                    empty.className = 'subtle';
+                    empty.textContent = 'No reservation or enquiry notifications yet.';
+                    submissions.replaceChildren(empty);
+                } else {
+                    submissions.replaceChildren(...website.map((entry) => {
+                        const item = document.createElement('div');
+                        item.className = 'notification-row';
+                        const link = document.createElement('a');
+                        link.href = entry.url;
+                        link.textContent = entry.label;
+                        const detail = document.createElement('p');
+                        detail.textContent = 'Email ' + entry.delivery + ' · ' + entry.time;
+                        item.append(link, detail);
+                        return item;
+                    }));
+                }
             }
-            const feed = document.querySelector('[data-live-feed]');
             const signature = JSON.stringify(recent);
             if (feed && signature !== feedSignature && !feed.contains(document.activeElement)) {
                 feedSignature = signature;

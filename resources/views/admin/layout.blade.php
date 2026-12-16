@@ -1,6 +1,7 @@
 @php($logo = \App\Support\SiteBranding::image('logo'))
 @php($websiteStaff = in_array(auth()->user()->role,['admin','editor'],true))
 @php($accommodationMenu = \App\Http\Controllers\Admin\AccommodationController::menu(auth()->user()))
+@php($canReadAccommodationAlerts = isset($accommodationMenu['guests']))
 @php($favicon = $logo)
 @php($faviconType = \App\Support\ImageUpload::mime($favicon))
 <!doctype html>
@@ -72,10 +73,18 @@
                 <details><summary>Dashboards</summary><div class="profile-menu">@if($websiteStaff)<a href="{{ route('admin.dashboard') }}">Website overview</a>@endif
                     @if(auth()->user()->role === 'admin')<a href="{{ route('admin.analytics') }}">Visitor analytics</a>@endif
                     @if($accommodationMenu)<a href="{{ route('admin.accommodation.dashboard') }}">Accommodation</a>@endif</div></details>
-                @if(request()->routeIs('admin.accommodation.*') && \App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
-                    <a href="{{ route('admin.accommodation.dashboard') }}#accommodation-notifications" data-pulse-url="{{ route('admin.accommodation.enquiries.pulse', absolute: false) }}">Accommodation notifications <span class="pill" data-unread>0</span></a>
-                @elseif(auth()->user()->role === 'admin')
+                @if(auth()->user()->role === 'admin' && !request()->routeIs('admin.accommodation.*'))
                     <a href="{{ route('admin.notifications') }}" data-pulse-url="{{ route('admin.notifications.pulse', absolute: false) }}">Notifications <span class="pill" data-unread>0</span></a>
+                @endif
+                @if($canReadAccommodationAlerts)
+                    <a class="accommodation-bell" href="{{ route('admin.accommodation.dashboard') }}#accommodation-notifications"
+                        data-pulse-scope="accommodation" data-pulse-url="{{ route('admin.accommodation.enquiries.pulse', absolute: false) }}"
+                        aria-label="Accommodation notifications" aria-describedby="accommodation-unread" title="Accommodation notifications">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>
+                        </svg>
+                        <span id="accommodation-unread" class="accommodation-bell-count" data-unread aria-live="polite">{{ \App\Services\WebsiteAlerts::unreadCount(\App\Services\WebsiteAlerts::ACCOMMODATION_KINDS) }}</span>
+                    </a>
                 @endif
                 <details><summary>{{ auth()->user()->name }}</summary><div class="profile-menu">
                     <a href="{{ url('/') }}">View website</a>

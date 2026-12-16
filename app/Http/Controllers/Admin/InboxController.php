@@ -22,7 +22,7 @@ class InboxController extends Controller
         $this->inbox($request);
 
         return response()->json([
-            'unread' => DB::table('website_alerts')->whereIn('kind', WebsiteAlerts::ACCOMMODATION_KINDS)->whereNull('read_at')->count(),
+            'unread' => WebsiteAlerts::unreadCount(WebsiteAlerts::ACCOMMODATION_KINDS),
             'website' => WebsiteAlerts::recent(5, WebsiteAlerts::ACCOMMODATION_KINDS)->map(fn ($alert) => [
                 'label' => $alert->label, 'url' => WebsiteAlerts::url($alert), 'delivery' => $alert->delivery,
                 'time' => AnalyticsController::time($alert->created_at).' EAT',

@@ -37,6 +37,34 @@
 @media(max-width:1200px){.dashboard-grid{grid-template-columns:1fr 1fr}.analytics-breakdowns{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:850px){.shell,.shell[data-sidebar-closed]{grid-template-columns:1fr}.sidebar{height:auto;position:static}.shell[data-sidebar-closed]>.sidebar{display:none}.analytics-breakdowns{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{flex-wrap:wrap}.top-search{max-width:none}}
 @media(max-width:570px){.dashboard-grid,.analytics-charts,.analytics-breakdowns{grid-template-columns:1fr}.top-search{order:3;flex-basis:100%}.topbar-right{gap:.35rem}.topbar a,.topbar summary{font-size:.85rem}.analytics-dates{align-items:stretch}.analytics-dates label{flex:1;min-width:6.5rem}}
+.accommodation-bell {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 2.75rem;
+    min-block-size: 2.75rem;
+    border: 1px solid #c2d8ce;
+    border-radius: .75rem;
+    background: #eff8f3;
+    color: #143d2c;
+}
+.accommodation-bell:hover { background: #dceee3; }
+.accommodation-bell:focus-visible { outline: 2px solid #146943; outline-offset: 3px; }
+.accommodation-bell-count {
+    position: absolute;
+    inset-block-start: -.35rem;
+    inset-inline-end: -.35rem;
+    min-inline-size: 1.15rem;
+    padding: .12rem .28rem;
+    border: 1px solid #fff;
+    border-radius: 2rem;
+    background: #1b6245;
+    color: #fff;
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+}
 @media(prefers-reduced-motion:reduce){.shell,#visitor-drawer{transition:none;animation:none}}
 @media print{.sidebar,.topbar,.no-print,.pager,.skip,#visitor-drawer{display:none!important}.shell{display:block}.wrap{max-width:none;padding:0}.panel{break-inside:avoid}.dashboard-banner{background:none;color:#102040}.dashboard-banner p{color:#102040}}
 @media(min-width:851px){.sidebar{background:linear-gradient(180deg,#051731 0%,#0b2d61 62%,#0b2d61b8 81%,#091d3d 100%),url('/media/community/hero-dji0916.webp') center bottom/auto 44% no-repeat,#091d3d}.sidebar nav{padding-bottom:2rem}}

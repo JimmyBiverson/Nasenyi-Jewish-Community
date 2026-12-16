@@ -33,7 +33,7 @@
         @if(\App\Support\AccommodationAccess::can(auth()->user(),'manager','reception'))
             <section class="panel" id="accommodation-notifications">
                 <div class="panel-title"><h2>Accommodation notifications</h2><a href="{{ route('admin.accommodation.enquiries.index') }}">Open enquiries</a></div>
-                <div data-website-alerts>
+                <div data-website-alerts="accommodation">
                     @forelse($accommodationAlerts as $alert)
                         <div class="notification-row"><a href="{{ \App\Services\WebsiteAlerts::url($alert) }}">{{ $alert->label }}</a><p>Email {{ $alert->delivery }}</p></div>
                     @empty<p class="subtle">No reservation or enquiry notifications yet.</p>@endforelse

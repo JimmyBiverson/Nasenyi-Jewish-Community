@@ -14,6 +14,7 @@ use App\Services\AccommodationPayments;
 use App\Services\AccommodationPolicy;
 use App\Services\WebsiteAlerts;
 use Carbon\CarbonImmutable;
+use Database\Seeders\AccommodationTestInventorySeeder;
 use Database\Seeders\HospitalityShowcaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -139,6 +140,28 @@ class AccommodationTest extends TestCase
         $this->get($results.'?page=99')->assertRedirect($results);
         $this->post(route('accommodation.rooms.reset'))->assertRedirect($results);
         $this->get($results)->assertSee('3 room types');
+    }
+
+    public function test_seeded_test_rooms_are_editable_and_keep_admin_changes_when_seeded_again(): void
+    {
+        $this->seed(AccommodationTestInventorySeeder::class);
+        $this->assertDatabaseCount('accommodation_rooms', 4);
+        $this->get(route('accommodation.rooms'))->assertOk()
+            ->assertSee('Test Garden Room')->assertSee('Test Twin Room')->assertSee('Test Family Suite');
+
+        $unit = DB::table('accommodation_rooms')->where('label', 'TEST-G01')->firstOrFail();
+        $this->actingAs(User::factory()->create(['role' => 'admin']));
+        $this->get(route('admin.accommodation.section', ['section' => 'inventory', 'edit' => $unit->id]))
+            ->assertOk()->assertSee($unit->label);
+        $data = ['id' => $unit->id, 'room_type_id' => $unit->room_type_id, 'label' => $unit->label];
+        $this->post(route('admin.accommodation.save', 'inventory'), $data + ['status' => 'maintenance'])->assertSessionHasNoErrors();
+
+        $this->seed(AccommodationTestInventorySeeder::class);
+        $this->assertDatabaseCount('accommodation_rooms', 4);
+        $this->assertDatabaseHas('accommodation_rooms', ['id' => $unit->id, 'status' => 'maintenance']);
+        $this->get(route('accommodation.rooms'))->assertDontSee('Test Garden Room');
+        $this->post(route('admin.accommodation.save', 'inventory'), $data + ['status' => 'ready'])->assertSessionHasNoErrors();
+        $this->get(route('accommodation.rooms'))->assertSee('Test Garden Room');
     }
 
     public function test_server_verifies_pesapal_amount_and_records_deposit_only_once(): void
@@ -466,6 +489,10 @@ class AccommodationTest extends TestCase
         $this->get(route('admin.inbox.show', $stay))->assertNotFound();
         $this->get(route('admin.accommodation.enquiries.show', $website))->assertNotFound();
         $this->get(route('admin.accommodation.dashboard'))->assertSee('Accommodation enquiry · Room availability');
+        $this->get(route('admin.dashboard'))->assertOk()
+            ->assertSee('aria-label="Accommodation notifications"', false)
+            ->assertSee('aria-live="polite">1</span>', false)
+            ->assertSee('#accommodation-notifications', false);
         $this->getJson(route('admin.accommodation.enquiries.pulse'))->assertJsonPath('unread', 1)
             ->assertJsonPath('website.0.url', route('admin.accommodation.enquiries.show', $stay, absolute: false));
         $this->post(route('admin.accommodation.notifications.read'))->assertRedirectToRoute('admin.accommodation.dashboard');
@@ -492,6 +519,7 @@ class AccommodationTest extends TestCase
         $reception = User::factory()->create();
         DB::table('accommodation_staff')->insert(['user_id' => $reception->id, 'permission' => 'reception']);
         $this->actingAs($reception)->get(route('admin.accommodation.enquiries.show', $stay))->assertOk();
+        $this->get(route('admin.accommodation.enquiries.index'))->assertSee('aria-label="Accommodation notifications"', false);
         $this->get(route('admin.inbox.index'))->assertForbidden();
     }
 

@@ -37,6 +37,11 @@ class WebsiteAlerts
         return DB::table('website_alerts')->when($kinds !== [], fn ($query) => $query->whereIn('kind', $kinds))->latest('id')->limit($limit)->get();
     }
 
+    public static function unreadCount(array $kinds): int
+    {
+        return DB::table('website_alerts')->whereIn('kind', $kinds)->whereNull('read_at')->count();
+    }
+
     public static function url(stdClass $alert, bool $absolute = false): string
     {
         $route = match ($alert->kind) {
