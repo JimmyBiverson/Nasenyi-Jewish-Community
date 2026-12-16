@@ -23,7 +23,7 @@
 <div class="shell" data-admin-shell>
     <aside class="sidebar" id="admin-navigation">
         <a class="brand" href="{{ route($websiteStaff?'admin.dashboard':'admin.accommodation.dashboard') }}">
-            <img src="{{ $logo }}" alt="" width="36" height="36">
+            <img src="{{ \App\Support\PublicImage::rendition($logo, 160) }}" alt="" width="36" height="36">
             <span>Nasenyi <small>Administration</small></span>
         </a>
         <nav aria-label="Administration">

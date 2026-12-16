@@ -110,6 +110,28 @@
 @media(max-width:490px){.ac-search,.ac-grid,.ac-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-search>button{grid-column:1/-1}.ac-grid,.ac-room-list:not(.ac-grid)>.ac-room-card{grid-template-columns:minmax(0,1fr)}.ac-room-list:not(.ac-grid)>.ac-room-card .ac-card-photo{height:auto;aspect-ratio:16/9}.ac-card-body .ac-actions .ac-button{flex:1}.ac-banner h1{font-size:clamp(2.05rem,9vw,3rem)}.ac-progress{gap:.15rem}.ac-progress li strong{font-size:.66rem}.ac-progress li span{font-size:.73rem}.ac-cta{padding-block:2rem}}
 @media(prefers-reduced-motion:reduce){.ac-site *, .ac-site *::before, .ac-site *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
+@media (max-width: 920px) {
+    .ac-nav-inner { flex-wrap: wrap; gap: 0; padding-block-start: .65rem; }
+    .ac-nav nav { flex-basis: 100%; min-width: 0; flex-wrap: wrap; gap: 0 1rem; overflow: visible; }
+    .ac-nav nav a { display: inline-flex; align-items: center; min-block-size: 44px; }
+}
+
+@media (max-width: 700px) {
+    .ac-site :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+        min-inline-size: 0;
+        min-block-size: 44px;
+        font-size: 1rem;
+    }
+    .ac-site .ac-button { min-block-size: 44px; }
+    .ac-hero-controls button { min-inline-size: 44px; min-block-size: 44px; }
+}
+
+@media (max-width: 360px) {
+    .ac-form-grid { grid-template-columns: minmax(0, 1fr); }
+    .ac-search > label:has(input[type="date"]) { grid-column: 1 / -1; }
+    .ac-hero-controls { gap: .15rem; }
+}
+
 .ac-site{padding-top:var(--header-h)}
 body:has(.ac-site) .site-header{background:#08254d;color:#fff}
 body:has(.ac-site) .site-header .site-brand :is(strong,small),

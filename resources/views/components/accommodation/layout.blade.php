@@ -1,4 +1,4 @@
-@props(['title', 'intro' => '', 'image' => null, 'slides' => [], 'private' => false, 'heroHome' => false, 'settings' => null])
+@props(['title', 'intro' => '', 'image' => null, 'slides' => [], 'private' => false, 'noindex' => false, 'heroHome' => false, 'settings' => null])
 @php
     $settings ??= \App\Services\AccommodationBooking::settings();
     $visualSlot = match (true) {
@@ -8,15 +8,16 @@
         request()->routeIs('accommodation.page') => request()->route('page'),
         default => null,
     };
-    $heroPhoto = !$private && $visualSlot ? \App\Services\HospitalityPresentation::photo('hero-'.$visualSlot) : null;
+    $heroPhoto = !$private && $visualSlot && !$slides ? \App\Services\HospitalityPresentation::photo('hero-'.$visualSlot) : null;
     $heroImages = array_values(array_filter($slides ?: [$heroPhoto['image'] ?? $image ?? '/media/community/hero-dji0916.webp']));
     $sections = ['airport-transfers' => 'Airport transfers', 'kosher-meals' => 'Kosher meals', 'packages' => 'Packages', 'gallery' => 'Gallery', 'policies' => 'Booking policies'];
 @endphp
-<x-site-layout :title="$title" :description="$intro ?: 'Accommodation, airport transfers and meals with the Nasenyi Jewish Community.'" :image="$heroImages[0]" :noindex="$private">
+<x-site-layout :title="$title" :description="$intro ?: 'Accommodation, airport transfers and meals with the Nasenyi Jewish Community.'" :image="$heroImages[0]" :noindex="$private || $noindex">
     @if(!$private && $heroHome)
         <script type="application/ld+json">{!! \Illuminate\Support\Js::encode([
             '@context'=>'https://schema.org','@type'=>'LodgingBusiness','name'=>$settings['hero_title'],
             'url'=>route('accommodation.home'),'description'=>$settings['hero_intro'],'image'=>url($heroImages[0]),
+            'address'=>['@type'=>'PostalAddress','addressLocality'=>'Nasenyi','addressRegion'=>'Budaka District','addressCountry'=>'UG'],
         ] + array_filter(['email'=>$settings['contact_email'],'telephone'=>$settings['contact_phone']])) !!}</script>
     @endif
     <div class="ac-site" @if($private) data-accommodation-private @endif @unless($private || !$settings['animations']) data-ac-motion @endunless>
@@ -36,7 +37,14 @@
         <section @class(['ac-banner', 'ac-banner-large' => $heroHome]) @if(count($heroImages) > 1) data-hero data-hero-interval="8500" @endif>
             <div class="ac-banner-media" aria-hidden="true">
                 @foreach($heroImages as $photo)
-                    <img src="{{ $photo }}" alt="" @class(['is-active' => $loop->first]) data-slide @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
+                    @php($banner = \App\Support\PublicImage::banner($photo))
+                    <picture>
+                        @if($banner['narrow'])
+                            <source media="(max-width: 720px)" {{ $loop->first ? 'srcset' : 'data-slide-srcset' }}="{{ $banner['narrow'] }}">
+                        @endif
+                        <img {{ $loop->first ? 'src' : 'data-slide-src' }}="{{ $banner['source'] }}" alt="" decoding="async"
+                            @class(['is-active' => $loop->first]) data-slide @if($loop->first) fetchpriority="high" @endif>
+                    </picture>
                 @endforeach
             </div>
             <div class="ac-wrap ac-banner-copy">

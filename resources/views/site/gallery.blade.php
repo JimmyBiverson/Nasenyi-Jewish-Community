@@ -2,6 +2,7 @@
     :title="$entry?->seo_title ?: ($entry?->title ?: 'Gallery')"
     :description="$entry?->seo_description ?: $entry?->summary"
     :image="$entry?->social_image ?: $entry?->image"
+    :canonical="\App\Support\SiteSeo::listingUrl('site.gallery', $images)"
 >
     @include('site.partials.page-header', ['heading' => $entry?->title ?: 'Gallery', 'image' => '/media/headers/gallery.webp', 'override' => $entry?->header_image])
     @if(filled($entry?->body))
@@ -12,7 +13,7 @@
             @foreach($images as $image)
                 <figure data-reveal>
                     <a href="{{ $image->path }}" data-lightbox data-caption="{{ $image->caption ?: $image->title }}">
-                        <img src="{{ $image->path }}" alt="{{ $image->alt_text }}" loading="lazy" decoding="async">
+                        <img src="{{ \App\Support\PublicImage::rendition($image->path, 800, 640) }}" alt="{{ $image->alt_text }}" loading="lazy" decoding="async">
                     </a>
                     @if($image->caption)<figcaption>{{ $image->caption }}</figcaption>@endif
                 </figure>

@@ -17,6 +17,21 @@
     $headerImage = $entry->type === 'post' ? '/media/headers/updates.webp' : $fallbackImage;
     $global = $entry->type === 'post' ? (\App\Support\BlogDisplay::settings()['global'] ?? []) : [];
     $visible = fn (string $field, ?bool $default = null) => \App\Support\BlogDisplay::visible($entry, $field, $global, default: $default);
+    $canonical = $entry->slug === '' ? route('site.home') : route('site.page', $entry->slug);
+    $breadcrumbs = [['Home', route('site.home')]];
+    if ($entry->type === 'post') $breadcrumbs[] = ['Updates', route('site.updates')];
+    $breadcrumbs[] = [$entry->title, $canonical];
+    $schemas = [\App\Support\SiteSeo::breadcrumbs($breadcrumbs)];
+    if ($entry->type === 'post') {
+        $article = [
+            '@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => $entry->title,
+            'mainEntityOfPage' => $canonical, 'publisher' => ['@id' => route('site.home').'#organization'],
+        ];
+        if ($visible('published') && $entry->published_at) $article['datePublished'] = $entry->published_at->toAtomString();
+        if ($visible('updated') && $entry->updated_at) $article['dateModified'] = $entry->updated_at->toAtomString();
+        if ($entry->image) $article['image'] = url($entry->image);
+        $schemas[] = $article;
+    }
 @endphp
 <x-site-layout
     :title="$entry->seo_title ?: $entry->title"
@@ -24,12 +39,14 @@
     :image="$entry->social_image ?: $entry->image ?: $entry->header_image"
     :kind="$entry->type === 'post' ? 'article' : 'website'"
     :noindex="$preview ?? false"
+    :canonical="$canonical"
+    :structured-data="($preview ?? false) ? [] : $schemas"
 >
     @include('site.partials.page-header', [
         'heading' => $entry->title,
         'image' => $headerImage,
         'override' => $entry->header_image,
-        'parent' => $entry->type === 'post' ? ['url' => route('site.updates').'/', 'label' => 'Updates'] : null,
+        'parent' => $entry->type === 'post' ? ['url' => route('site.updates'), 'label' => 'Updates'] : null,
     ])
     <article class="wrapper entry-story entry-story--{{ $entry->type }}">
         @if($entry->type === 'post')
@@ -55,7 +72,7 @@
         <div class="prose story-body">{!! \App\Support\StoryLayout::render($entry) !!}</div>
         @if($entry->type === 'post')
             <div class="article-meta article-end">
-                <a class="text-link" href="{{ route('site.updates') }}/">← All community updates</a>
+                <a class="text-link" href="{{ route('site.updates') }}">← All community updates</a>
                 @foreach($visible('tags') ? ($entry->tags ?? []) : [] as $tag)
                     <a href="{{ route('site.updates', ['tag' => $tag]) }}">{{ $tag }}</a>
                 @endforeach

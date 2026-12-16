@@ -6,7 +6,9 @@ use App\Models\CommunityEvent;
 use App\Models\ContentEntry;
 use App\Models\GalleryImage;
 use App\Services\AccommodationBooking;
+use App\Services\HospitalityPresentation;
 use App\Support\BlogDisplay;
+use App\Support\SiteSeo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,7 +113,7 @@ class SiteController extends Controller
     {
         if (in_array($slug, ['contact-us', 'donation-history', 'updates', 'donation'], true)
             || ContentEntry::published()->where('slug', $slug)->exists()) {
-            return redirect()->to(url($slug).'/', 301);
+            return redirect()->route('site.page', $slug, 301);
         }
 
         abort(404);
@@ -119,8 +121,7 @@ class SiteController extends Controller
 
     public function robots(): Response
     {
-        $production = app()->isProduction();
-        $rules = $production
+        $rules = SiteSeo::canIndex()
             ? "User-agent: *\nDisallow: /admin/\nSitemap: ".route('site.sitemap')."\n"
             : "User-agent: *\nDisallow: /\n";
 
@@ -130,21 +131,23 @@ class SiteController extends Controller
     public function sitemap(): Response
     {
         $urls = collect([
-            url('/'), url('contact-us').'/', url('updates').'/', url('donation-history').'/', url('events').'/', url('donation').'/',
+            route('site.home'), route('site.contact'), route('site.updates'), route('site.gallery'), route('site.events'), route('donations.show'),
         ]);
         $entries = ContentEntry::published()->where('slug', '!=', '')->pluck('slug');
         $eventUrls = CommunityEvent::where('is_published', true)->pluck('slug')
-            ->map(fn (string $slug): string => route('site.event', $slug).'/');
+            ->map(fn (string $slug): string => route('site.event', $slug));
 
-        $urls = $urls->concat($entries->map(fn (string $slug): string => url($slug).'/'))
+        $urls = $urls->concat($entries->map(fn (string $slug): string => route('site.page', $slug)))
             ->concat($eventUrls)->unique()->values();
 
-        $accommodation = collect([route('accommodation.home'), route('accommodation.rooms')])
-            ->concat(collect(['airport-transfers', 'kosher-meals', 'packages', 'gallery', 'policies', 'faqs', 'contact'])->map(fn ($page) => route('accommodation.page', $page)));
+        $accommodation = collect([route('accommodation.home'), route('accommodation.rooms'), route('accommodation.contact'), route('accommodation.privacy')])
+            ->concat(collect(['airport-transfers', 'kosher-meals', 'packages', 'gallery', 'policies', 'faqs'])->map(fn ($page) => route('accommodation.page', $page)));
         if (Schema::hasTable('accommodation_room_types')) {
             $booking = app(AccommodationBooking::class);
-            $accommodation = $accommodation->concat($booking->rooms()->pluck('slug')->map(fn ($slug) => route('accommodation.room', $slug)))
-                ->concat($booking->catalog('package')->pluck('slug')->map(fn ($slug) => route('accommodation.package', $slug)));
+            $accommodation = $accommodation->concat($booking->rooms()->pluck('slug')->filter(HospitalityPresentation::indexableRoom(...))
+                ->map(fn ($slug) => route('accommodation.room', $slug)))
+                ->concat($booking->catalog('package')->pluck('slug')->map(fn ($slug) => route('accommodation.package', $slug)))
+                ->concat(collect(array_keys(HospitalityPresentation::journeys()))->map(fn ($slug) => route('accommodation.journey', $slug)));
         }
         $urls = $urls->concat($accommodation)->unique()->values();
 

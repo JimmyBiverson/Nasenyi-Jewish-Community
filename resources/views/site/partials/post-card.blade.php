@@ -9,10 +9,10 @@
     };
 @endphp
 <article class="story-card" @if($slide ?? false) data-post-slide @endif @if($block['reveal'] ?? true) data-reveal @endif>
-    <a href="{{ url($post->slug) }}/" class="story-card-link">
+    <a href="{{ route('site.page', $post->slug) }}" class="story-card-link">
         @if($visible('image'))
             <div class="story-card-media" style="--photo-position: {{ $position }}">
-                <img src="{{ $post->image ?: \App\Support\SiteBranding::image('social_image') }}" alt="" loading="lazy" decoding="async">
+                <img src="{{ \App\Support\PublicImage::rendition($post->image ?: \App\Support\SiteBranding::image('social_image'), 800, 640) }}" alt="" loading="lazy" decoding="async">
             </div>
         @endif
         <div class="story-card-content">

@@ -10,7 +10,7 @@
 @endphp
 <article class="ac-card ac-room-card">
     <a class="ac-card-photo" href="{{ $roomUrl }}" aria-label="View {{ $room->name }}">
-        @if($photos)<img src="{{ $photos[0] }}" alt="{{ $room->name }}" loading="lazy" decoding="async" width="560" height="315">@else<span class="ac-photo-placeholder">Nasenyi<br>Accommodation</span>@endif
+        @if($photos)<img src="{{ \App\Support\PublicImage::rendition($photos[0], 800, 640) }}" alt="{{ $room->name }}" loading="lazy" decoding="async" width="560" height="315">@else<span class="ac-photo-placeholder">Nasenyi<br>Accommodation</span>@endif
         @if($sample)<span class="ac-tag">Illustrative room</span>@elseif($room->featured)<span class="ac-tag">Featured room</span>@endif
     </a>
     <div class="ac-card-body">

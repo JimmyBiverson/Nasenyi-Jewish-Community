@@ -5,6 +5,7 @@ namespace App\View\Components;
 use App\Models\ContentEntry;
 use App\Support\ContentHtml;
 use App\Support\ImageUpload;
+use App\Support\PublicImage;
 use App\Support\SiteBranding;
 use App\Support\SocialImage;
 use Illuminate\Contracts\View\View;
@@ -20,6 +21,7 @@ class SiteLayout extends Component
         public ?string $canonical = null,
         public string $kind = 'website',
         public bool $noindex = false,
+        public array $structuredData = [],
     ) {}
 
     public function render(): View
@@ -27,6 +29,7 @@ class SiteLayout extends Component
         $settings = SiteBranding::settings();
         $siteName = $settings['site_name'] ?? 'Nasenyi Abayudaya Community';
         $logo = SiteBranding::image('logo');
+        $displayLogo = PublicImage::rendition($logo, 160);
         $favicon = SiteBranding::image('favicon');
         $faviconType = ImageUpload::mime($favicon);
         $blogImageRatio = $settings['blog_image_ratio'] ?? '3:2';
@@ -53,7 +56,9 @@ class SiteLayout extends Component
         ])->filter(fn ($link): bool => is_string($link) && ContentHtml::safeUrl($link));
         $social = SocialImage::make($this->image, $siteName);
         $socialImage = $social['url'];
-        $canonicalUrl = $this->canonical ?: (request()->path() === '/' ? url('/') : url(request()->path()).'/');
+        $canonicalUrl = $this->canonical ?: url()->current();
+        $metaDescription = Str::limit(Str::squish(strip_tags($this->description ?? '')), 160)
+            ?: 'Makor Chayim, the Nasenyi Abayudaya Jewish community in Uganda.';
         $brandParts = preg_split('/\s+/', trim($siteName), 2) ?: [$siteName];
         $brandPrimary = $brandParts[0];
         $brandSecondary = $brandParts[1] ?? '';
@@ -63,6 +68,7 @@ class SiteLayout extends Component
         $organization = [
             '@context' => 'https://schema.org',
             '@type' => 'Organization',
+            '@id' => url('/').'#organization',
             'name' => $siteName,
             'url' => url('/'),
             'logo' => url($logo),
@@ -71,7 +77,7 @@ class SiteLayout extends Component
 
         return view('components.site-layout', compact(
             'settings', 'siteName', 'logo', 'favicon', 'faviconType', 'communityLinks', 'available', 'socialLinks', 'socialImage', 'social', 'canonicalUrl',
-            'siteTitle', 'brandPrimary', 'brandSecondary', 'organization', 'blogImageRatio', 'blogImageFit',
+            'siteTitle', 'brandPrimary', 'brandSecondary', 'organization', 'blogImageRatio', 'blogImageFit', 'displayLogo', 'metaDescription',
         ));
     }
 }

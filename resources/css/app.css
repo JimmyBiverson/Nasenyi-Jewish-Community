@@ -1045,7 +1045,7 @@ main::before {
         overscroll-behavior: contain;
     }
     .navigation-panel[data-enhanced]:not([data-open]) .primary-nav { overflow: hidden; }
-    .primary-nav > a:not(.button), .primary-nav summary { padding: .55rem .2rem; }
+    .primary-nav > a:not(.button), .primary-nav summary { min-block-size: 44px; padding: .65rem .2rem; }
     .primary-nav > a:not(.button)::after, .primary-nav summary::after { bottom: .25rem; }
     .nav-links {
         position: static;

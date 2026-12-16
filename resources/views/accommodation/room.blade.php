@@ -6,14 +6,15 @@
     $currency = isset($prices[$search['currency']]) ? $search['currency'] : (array_key_first($prices) ?? $search['currency']);
     $search['currency'] = $currency;
 @endphp
-<x-accommodation.layout :title="$room->name" :intro="\Illuminate\Support\Str::limit($room->description, 150)" :image="$photos[0] ?? null" :settings="$settings">
+<x-accommodation.layout :title="$room->name" :intro="\Illuminate\Support\Str::limit($room->description, 150)" :image="$photos[0] ?? null" :settings="$settings"
+    :noindex="!\App\Services\HospitalityPresentation::indexableRoom($room->slug)">
     <div class="ac-wrap ac-section">
         <nav aria-label="Breadcrumb" class="ac-breadcrumb"><a href="{{ route('accommodation.home') }}">Accommodation</a><span>›</span><a href="{{ route('accommodation.rooms') }}">Rooms</a><span>›</span><span>{{ $room->name }}</span></nav>
         <div class="ac-split">
             <div class="ac-flow">
                 @if($photos)
                     <div class="ac-gallery" data-ac-gallery>
-                        <a href="{{ $photos[0] }}" data-ac-full><img src="{{ $photos[0] }}" alt="{{ $room->name }}" width="900" height="520" data-ac-photo></a>
+                        <a href="{{ $photos[0] }}" data-ac-full><img src="{{ \App\Support\PublicImage::rendition($photos[0], 800) }}" alt="{{ $room->name }}" width="900" height="520" decoding="async" loading="lazy" data-ac-photo></a>
                         @if(count($photos)>1)
                             <div class="ac-thumbnails">@foreach($photos as $photo)<button type="button" data-ac-thumb="{{ $photo }}" aria-pressed="{{ $loop->first?'true':'false' }}" aria-label="Show photo {{ $loop->iteration }}"><img src="{{ $photo }}" alt="" loading="lazy" width="105" height="70"></button>@endforeach</div>
                         @endif

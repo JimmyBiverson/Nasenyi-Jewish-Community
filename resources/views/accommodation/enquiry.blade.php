@@ -1,4 +1,4 @@
-<x-accommodation.layout :title="$topic" :intro="$kind === 'contact' ? 'Ask our team about stays, transfers, meals or an existing reservation.' : 'Request availability and a personalised quotation.'">
+<x-accommodation.layout :title="$topic" :noindex="$kind !== 'contact'" :intro="$kind === 'contact' ? 'Ask our team about stays, transfers, meals or an existing reservation.' : 'Request availability and a personalised quotation.'">
     @php($general = $kind === 'contact')
     <div class="ac-wrap ac-section ac-split">
         <form class="ac-panel ac-flow" method="post" action="{{ route('accommodation.enquiry.store', compact('kind','selection')) }}">

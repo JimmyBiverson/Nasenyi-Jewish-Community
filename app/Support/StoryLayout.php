@@ -61,6 +61,19 @@ class StoryLayout
             self::expandArchiveGallery($document);
         }
 
+        foreach ($document->body->querySelectorAll('img[src][srcset][sizes][width]') as $image) {
+            $source = $image->getAttribute('src');
+            $candidates = $image->getAttribute('srcset');
+            if ((int) $image->getAttribute('width') <= 800 || preg_match('/\s800w(?:\s|,|$)/', $candidates) || $image->closest('picture')) {
+                continue;
+            }
+
+            $narrow = PublicImage::rendition($source, 800);
+            if ($narrow !== $source) {
+                $image->setAttribute('srcset', rtrim($candidates, ", \t\r\n").', '.$narrow.' 800w');
+            }
+        }
+
         $output = '';
 
         foreach ($document->body->childNodes as $child) {
@@ -211,7 +224,7 @@ class StoryLayout
             }
 
             [$file, $height] = $photo;
-            $image->setAttribute('src', $prefix.$file);
+            $image->setAttribute('src', PublicImage::rendition($prefix.$file, 800));
             $image->setAttribute('width', '1024');
             $image->setAttribute('height', (string) $height);
             $image->removeAttribute('srcset');

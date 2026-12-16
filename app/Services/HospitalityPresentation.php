@@ -108,4 +108,9 @@ class HospitalityPresentation
     {
         return in_array($slug, self::ROOM_PREVIEWS, true);
     }
+
+    public static function indexableRoom(string $slug): bool
+    {
+        return ! self::sample($slug) && ! str_starts_with($slug, 'test-');
+    }
 }

@@ -36,7 +36,9 @@ class PublicWebsiteTest extends TestCase
 
         $url = route('site.page', 'mayim-chayim-symposium-nasenyi');
         $this->get($url)->assertOk()
-            ->assertSee('rel="canonical" href="'.$url.'/"', false)
+            ->assertSee('rel="canonical" href="'.$url.'"', false)
+            ->assertSee('"@type":"BlogPosting"', false)
+            ->assertSee('"@type":"BreadcrumbList"', false)
             ->assertSee('Mayim Chayim Symposium in Nasenyi, Uganda')
             ->assertSee('288 participants')
             ->assertSee('https://drive.google.com/file/d/1kyDUq7vr3fKhmPGvec1IiPRTAGtfdNUn/preview')
@@ -73,6 +75,7 @@ class PublicWebsiteTest extends TestCase
             ->assertSee('autoplay=1', false)
             ->assertSee('mute=1', false)
             ->assertSee('Watch video')
+            ->assertSee('dji-0909-compressed-9e30727-800.webp 800w')
             ->assertSee('Years of Jewish Presence')
             ->assertSee('3.5+');
         $page = HTMLDocument::createFromString($home->getContent(), LIBXML_NOERROR, 'UTF-8');
@@ -82,16 +85,16 @@ class PublicWebsiteTest extends TestCase
 
         $this->get('/about-us/')->assertOk()
             ->assertSeeInOrder(['1919', 'Mishael Birogi', 'Jacob Mwosuko', 'Donation of Land for the Nasenyi Synagogue'])
-            ->assertSee('/media/community/land-dji-0911.jpeg')
-            ->assertSee('/media/community/land-kqm5505.jpeg')
+            ->assertSee('/media/community/land-dji-0911-800.webp')
+            ->assertSee('/media/community/land-kqm5505-800.webp')
             ->assertSee('id="pinned-cta-support"', false)
             ->assertSee(route('donations.show'));
         $this->get('/donation/')->assertOk()->assertDontSee('id="pinned-cta-support"', false);
         $this->get('/updates/')->assertOk()->assertSeeInOrder(['Nasenyi Latest Updates', 'David and Itai teaching']);
         $this->get('/checkout-2/')->assertOk()->assertSee('Heritage');
         $this->get('/my-account/')->assertOk()->assertSee('The 8 Kilometers of Faith');
-        $this->get('/site/about-us/')->assertMovedPermanently()->assertRedirect(url('about-us').'/');
-        $this->get('/product/donation-to-nasenyi-jewish-community')->assertMovedPermanently()->assertRedirect(url('donation').'/');
+        $this->get('/site/about-us/')->assertMovedPermanently()->assertRedirect(route('site.page', 'about-us'));
+        $this->get('/product/donation-to-nasenyi-jewish-community')->assertMovedPermanently()->assertRedirect(route('donations.show'));
         $this->get('/probiv-test-post/')->assertNotFound();
     }
 
@@ -192,6 +195,35 @@ class PublicWebsiteTest extends TestCase
         $this->get('/updates?category=Stories&tag=Community')->assertOk()->assertSee('Nasenyi Published Story');
         $this->get('/sitemap.xml')->assertOk()->assertSee(url('public-story'))->assertDontSee('private-story')->assertDontSee('scheduled-story');
         $this->get('/robots.txt')->assertOk()->assertSee('Disallow: /');
+    }
+
+    public function test_public_indexing_uses_canonical_paths_and_keeps_lan_and_guest_pages_private(): void
+    {
+        $this->app->instance('env', 'production');
+        $public = 'https://nasenyijewishcommunity.or.ug';
+        $local = 'http://192.168.1.71:8080';
+
+        $this->get($local.'/robots.txt')->assertOk()->assertSee("Disallow: /\n", false);
+        $this->get($local.'/')->assertOk()->assertSee('name="robots" content="noindex,nofollow"', false);
+        $this->get($public.'/robots.txt')->assertOk()->assertSee('Sitemap: '.$public.'/sitemap.xml');
+        $this->get($public.'/accommodation?source=external')->assertOk()
+            ->assertSee('name="robots" content="index,follow"', false)
+            ->assertSee('rel="canonical" href="'.$public.'/accommodation"', false);
+        $this->get($public.'/accommodation/manage-booking')->assertOk()
+            ->assertSee('name="robots" content="noindex,nofollow"', false);
+
+        $journey = route('accommodation.journey', 'shabbat-weekend');
+        $this->get($public.'/sitemap.xml')->assertOk()->assertSee($journey)
+            ->assertDontSee('/accommodation/manage-booking');
+    }
+
+    public function test_gallery_pagination_has_a_distinct_canonical_url(): void
+    {
+        GalleryImage::factory()->count(25)->create(['is_published' => true]);
+
+        $listing = route('site.gallery');
+        $this->get($listing.'?page=1')->assertOk()->assertSee('rel="canonical" href="'.$listing.'"', false);
+        $this->get($listing.'?page=2')->assertOk()->assertSee('rel="canonical" href="'.$listing.'?page=2"', false);
     }
 
     public function test_contact_form_validates_saves_and_notifies_the_configured_recipient(): void

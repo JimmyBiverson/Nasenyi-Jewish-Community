@@ -66,6 +66,11 @@
     text-align: center;
 }
 @media(prefers-reduced-motion:reduce){.shell,#visitor-drawer{transition:none;animation:none}}
+@media(max-width:570px){
+    .top-search input, .form-grid :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea),
+    .ac-admin-field :is(input,select,textarea){min-inline-size:0;font-size:1rem}
+    .top-search :is(input,button), .wrap :is(button, .button){min-block-size:44px}
+}
 @media print{.sidebar,.topbar,.no-print,.pager,.skip,#visitor-drawer{display:none!important}.shell{display:block}.wrap{max-width:none;padding:0}.panel{break-inside:avoid}.dashboard-banner{background:none;color:#102040}.dashboard-banner p{color:#102040}}
 @media(min-width:851px){.sidebar{background:linear-gradient(180deg,#051731 0%,#0b2d61 62%,#0b2d61b8 81%,#091d3d 100%),url('/media/community/hero-dji0916.webp') center bottom/auto 44% no-repeat,#091d3d}.sidebar nav{padding-bottom:2rem}}
 @media(max-width:1140px){.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid>.panel{grid-column:auto}}

@@ -1,6 +1,3 @@
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-
 const screen = document.querySelector('.ac-site');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -78,17 +75,30 @@ if (screen) {
     }
 }
 
-if (screen?.hasAttribute('data-ac-motion') && !motion.matches) {
-    gsap.registerPlugin(ScrollTrigger);
-    const media = gsap.matchMedia();
-    media.add('(prefers-reduced-motion: no-preference)', () => {
-        screen.querySelectorAll('[data-ac-reveal]').forEach((section) => {
-            gsap.from(section.children, { opacity: .3, y: 18, stagger: .09, duration: .55, clearProps: 'all',
-                scrollTrigger: { trigger: section, start: 'top 88%', once: true } });
-        });
-        screen.querySelectorAll('[data-ac-cta] > img').forEach((photo) => {
-            gsap.fromTo(photo, { scale: 1.13, yPercent: 2 }, { scale: 1, yPercent: 0,
-                scrollTrigger: { trigger: photo.parentElement, start: 'top bottom', end: 'bottom 72%', scrub: .7 } });
-        });
-    });
+if (screen?.hasAttribute('data-ac-motion')) {
+    const desktopMotion = matchMedia('(min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    const loadAccommodationMotion = () => {
+        if (!desktopMotion.matches) return;
+        desktopMotion.removeEventListener('change', loadAccommodationMotion);
+        Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
+            gsap.registerPlugin(ScrollTrigger);
+            gsap.matchMedia().add(desktopMotion.media, () => {
+                screen.querySelectorAll('[data-ac-reveal]').forEach((section) => {
+                    gsap.from(section.children, {
+                        opacity: .3, y: 18, stagger: .09, duration: .55, clearProps: 'all',
+                        scrollTrigger: { trigger: section, start: 'top 88%', once: true },
+                    });
+                });
+                screen.querySelectorAll('[data-ac-cta] > img').forEach((photo) => {
+                    gsap.fromTo(photo, { scale: 1.13, yPercent: 2 }, {
+                        scale: 1, yPercent: 0,
+                        scrollTrigger: { trigger: photo.parentElement, start: 'top bottom', end: 'bottom 72%', scrub: .7 },
+                    });
+                });
+            });
+        }).catch(error => console.error('[accommodation motion]', error));
+    };
+    desktopMotion.addEventListener('change', loadAccommodationMotion);
+    if (document.readyState === 'complete') loadAccommodationMotion();
+    else window.addEventListener('load', loadAccommodationMotion, { once: true });
 }

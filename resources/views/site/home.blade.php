@@ -18,11 +18,10 @@
                         data-slide aria-hidden="{{ $loop->first ? 'false' : 'true' }}" @if(! $loop->first) inert @endif>
                         <picture class="hero-media" aria-hidden="true">
                             @if($banner['narrow'])
-                                <source media="(max-width: 720px)" srcset="{{ $banner['narrow'] }}">
+                                <source media="(max-width: 720px)" {{ $loop->first ? 'srcset' : 'data-slide-srcset' }}="{{ $banner['narrow'] }}">
                             @endif
-                            <img class="hero-photo" src="{{ $banner['source'] }}" alt="" decoding="async"
-                                loading="{{ $loop->first ? 'eager' : 'lazy' }}"
-                                fetchpriority="{{ $loop->first ? 'high' : 'low' }}">
+                            <img class="hero-photo" {{ $loop->first ? 'src' : 'data-slide-src' }}="{{ $banner['source'] }}" alt="" decoding="async"
+                                @if($loop->first) fetchpriority="high" @endif>
                         </picture>
                         <div class="hero-overlay" aria-hidden="true"></div>
                         <div class="wrapper hero-content">
@@ -76,7 +75,7 @@
         <section class="wrapper latest-section" aria-labelledby="latest-heading">
             <div class="section-heading">
                 <h2 id="latest-heading">Latest Community Updates</h2>
-                <a class="text-link" href="{{ route('site.updates') }}/">View all updates <span aria-hidden="true">→</span></a>
+                <a class="text-link" href="{{ route('site.updates') }}">View all updates <span aria-hidden="true">→</span></a>
             </div>
             @include('site.partials.posts', ['posts' => $latestPosts, 'block' => $postsBlock, 'instance' => 'homepage-posts'])
         </section>
